@@ -1,54 +1,81 @@
 package com.rdp77.qrismon.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 
-/** Vivid accents; every one keeps >= 4.5:1 contrast with white text. */
-internal object QrisColors {
-    val Indigo = Color(0xFF4F46E5)
-    val Violet = Color(0xFF7C3AED)
-    val Sky = Color(0xFF0369A1)
-    val Emerald = Color(0xFF047857)
-    val Orange = Color(0xFFC2410C)
-    val Pink = Color(0xFFBE185D)
-    val Slate = Color(0xFF475569)
+/**
+ * Commuter-line palette: a navy station board, the red route line, and signal colours.
+ * Each colour has one job so a state never has to be guessed.
+ */
+internal object Line {
+    /** Station-board navy: top bar and status board. */
+    val Board = Color(0xFF0E1A2B)
+    /** Secondary text on the board. */
+    val BoardMuted = Color(0xFFA9B6CA)
+    /** The payment route line, used only for the route and the selected tab. */
+    val Route = Color(0xFFC8232C)
+    val RouteTint = Color(0xFFFBE3E4)
+    /** Status lamps on the navy board; brighter than [Ok]/[Attention] so they read on dark. */
+    val LampOn = Color(0xFF3CCB6A)
+    val LampWait = Color(0xFFFFB547)
+    /** Heartbeat runs on its own line. */
+    val Heartbeat = Color(0xFF2B59C3)
+    val Ok = Color(0xFF1B7F3A)
+    /** Needs attention but nothing is lost yet. */
+    val Attention = Color(0xFFA15C00)
+    val AttentionTint = Color(0xFFFFEFD2)
+    /** A station that is out of service (paused). */
+    val Closed = Color(0xFF8A94A6)
+    val Ink = Color(0xFF0E1A2B)
+    val InkMuted = Color(0xFF4F5B70)
+    val Ground = Color(0xFFF1F3F7)
 }
 
-internal val BrandGradient = Brush.horizontalGradient(
-    listOf(QrisColors.Indigo, QrisColors.Violet, QrisColors.Pink),
+private val ColorScheme = lightColorScheme(
+    // Controls wear the board navy; the red stays on the route so it never reads as an error.
+    primary = Line.Board,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCE3EF),
+    onPrimaryContainer = Line.Board,
+    secondary = Line.InkMuted,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2E7EF),
+    onSecondaryContainer = Line.Ink,
+    tertiary = Line.Attention,
+    onTertiary = Color.White,
+    tertiaryContainer = Line.AttentionTint,
+    onTertiaryContainer = Color(0xFF4A2A00),
+    error = Color(0xFFB3261E),
+    background = Line.Ground,
+    onBackground = Line.Ink,
+    surface = Color.White,
+    onSurface = Line.Ink,
+    surfaceVariant = Color(0xFFE6EAF0),
+    onSurfaceVariant = Line.InkMuted,
+    outline = Color(0xFFC3CAD6),
+    outlineVariant = Color(0xFFDCE1E9),
+    surfaceContainer = Color.White,
 )
 
-/** Accent of the current tab; cards and group headers pick it up. */
-internal val LocalAccent = staticCompositionLocalOf { QrisColors.Indigo }
-
-private val ColorScheme = lightColorScheme(
-    primary = QrisColors.Indigo,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E7FF),
-    onPrimaryContainer = Color(0xFF312E81),
-    secondary = QrisColors.Slate,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE0F2FE),
-    onSecondaryContainer = Color(0xFF0C4A6E),
-    tertiary = QrisColors.Pink,
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFCE7F3),
-    onTertiaryContainer = Color(0xFF831843),
-    error = Color(0xFFB91C1C),
-    background = Color(0xFFF5F3FF),
-    surface = Color.White,
-    surfaceVariant = Color(0xFFEDE9FE),
-    onSurfaceVariant = Color(0xFF4C4867),
+/** Station signage: headings are heavy, amounts tight; body stays default Roboto. */
+private val Base = Typography()
+private val QrismonTypography = Base.copy(
+    headlineMedium = Base.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+    headlineSmall = Base.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = Base.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = Base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = Base.titleSmall.copy(fontWeight = FontWeight.Bold),
 )
 
 @Composable
 fun QrismonTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = ColorScheme,
+        typography = QrismonTypography,
         content = content,
     )
 }

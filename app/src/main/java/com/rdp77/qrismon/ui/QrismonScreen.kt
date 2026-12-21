@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
@@ -68,9 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.rdp77.qrismon.data.HistoryFilter
 import com.rdp77.qrismon.webhook.WebhookTestEvent
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -116,7 +118,6 @@ import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-private val SECTION_STRIPE_WIDTH = 5.dp
 private const val PRIVACY_POLICY_URL = "https://github.com/rdp77/qrismon/blob/main/docs/privacy.md"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,23 +153,32 @@ fun QrismonScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                modifier = Modifier.background(BrandGradient),
-                title = {
-                    Column {
-                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
-                        Text(
-                            stringResource(selectedDestination.subtitleRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.9f),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = Color.White,
-                ),
-            )
+            // One navy station board: the title, and on Home the live service status under it.
+            Column(Modifier.background(Line.Board)) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(stringResource(R.string.app_name), fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                stringResource(selectedDestination.subtitleRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Line.BoardMuted,
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = Color.White,
+                    ),
+                )
+                if (selectedDestination == MainDestination.Home) {
+                    StatusBoard(
+                        settings = state.settings,
+                        notificationAccessGranted = state.notificationAccessGranted,
+                        onSettingsChange = onSettingsChange,
+                    )
+                }
+            }
         },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -184,22 +194,24 @@ fun QrismonScreen(
                         },
                         label = { Text(stringResource(destination.labelRes)) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = destination.accent,
-                            indicatorColor = destination.accent,
+                            selectedIconColor = Line.Route,
+                            selectedTextColor = Line.Ink,
+                            indicatorColor = Line.RouteTint,
+                            unselectedIconColor = Line.InkMuted,
+                            unselectedTextColor = Line.InkMuted,
                         ),
                     )
                 }
             }
         },
     ) { padding ->
-        CompositionLocalProvider(LocalAccent provides selectedDestination.accent) {
+        run {
             when (selectedDestination) {
                 MainDestination.Home -> HomeScreen(
                     state = state,
                     contentPadding = padding,
-                    onSettingsChange = onSettingsChange,
                     onOpenNotificationAccess = onOpenNotificationAccess,
+                    onOpenWebhookTab = { selectedDestination = MainDestination.Webhook },
                     onOpenAppInfo = onOpenAppInfo,
                     onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
                 )
@@ -281,37 +293,31 @@ private enum class MainDestination(
     @StringRes val labelRes: Int,
     @StringRes val subtitleRes: Int,
     val icon: ImageVector,
-    val accent: Color,
 ) {
     Home(
         labelRes = R.string.nav_home,
         subtitleRes = R.string.subtitle_home,
         icon = Icons.Filled.Home,
-        accent = QrisColors.Indigo,
     ),
     Webhook(
         labelRes = R.string.nav_webhook,
         subtitleRes = R.string.subtitle_webhook,
         icon = Icons.AutoMirrored.Filled.Send,
-        accent = QrisColors.Sky,
     ),
     History(
         labelRes = R.string.nav_history,
         subtitleRes = R.string.subtitle_history,
         icon = Icons.AutoMirrored.Filled.List,
-        accent = QrisColors.Emerald,
     ),
     Debug(
         labelRes = R.string.nav_debug,
         subtitleRes = R.string.subtitle_debug,
         icon = Icons.Filled.Build,
-        accent = QrisColors.Orange,
     ),
     Settings(
         labelRes = R.string.nav_settings,
         subtitleRes = R.string.subtitle_settings,
         icon = Icons.Filled.Settings,
-        accent = QrisColors.Pink,
     ),
 }
 
@@ -344,17 +350,10 @@ private fun GroupHeader(
             .padding(top = 8.dp, start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(width = 4.dp, height = 18.dp)
-                .background(LocalAccent.current, MaterialTheme.shapes.small),
-        )
-        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall,
-            color = LocalAccent.current,
-            fontWeight = FontWeight.Bold,
+            color = Line.Ink,
             modifier = Modifier.weight(1f),
         )
         trailing()
@@ -365,18 +364,18 @@ private fun GroupHeader(
 private fun HomeScreen(
     state: MainUiState,
     contentPadding: PaddingValues,
-    onSettingsChange: (AppSettings) -> Unit,
     onOpenNotificationAccess: () -> Unit,
+    onOpenWebhookTab: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onRequestIgnoreBatteryOptimizations: () -> Unit,
 ) {
     ScreenColumn(contentPadding) {
-        item { GroupHeader(stringResource(R.string.group_status)) }
+        item { GroupHeader(stringResource(R.string.route_title)) }
         item {
-            QrismonActiveSection(
-                settings = state.settings,
-                notificationAccessGranted = state.notificationAccessGranted,
-                onSettingsChange = onSettingsChange,
+            PaymentRouteSection(
+                state = state,
+                onOpenNotificationAccess = onOpenNotificationAccess,
+                onOpenWebhookTab = onOpenWebhookTab,
             )
         }
         item { GroupHeader(stringResource(R.string.group_permissions)) }
@@ -784,43 +783,167 @@ private fun BatteryOptimizationSection(
     }
 }
 
+/** Big status word with its lamp, set on the navy board under the title. */
 @Composable
-private fun QrismonActiveSection(
+private fun StatusBoard(
     settings: AppSettings,
     notificationAccessGranted: Boolean,
     onSettingsChange: (AppSettings) -> Unit,
 ) {
-    val (statusRes, statusIcon, statusColor) = when {
-        !settings.qrismonActive -> Triple(R.string.active_paused, Icons.Filled.Info, QrisColors.Slate)
-        !notificationAccessGranted -> Triple(R.string.active_waiting, Icons.Filled.Warning, QrisColors.Orange)
-        else -> Triple(R.string.active_running, Icons.Filled.CheckCircle, QrisColors.Emerald)
+    val (wordRes, detailRes, lamp) = when {
+        !settings.qrismonActive -> Triple(R.string.board_paused, R.string.active_paused, Line.Closed)
+        !notificationAccessGranted -> Triple(R.string.board_waiting, R.string.active_waiting, Line.LampWait)
+        else -> Triple(R.string.board_running, R.string.active_running, Line.LampOn)
     }
-    Section(accent = statusColor) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(shape = CircleShape, color = statusColor, contentColor = Color.White) {
-                Icon(statusIcon, contentDescription = null, modifier = Modifier.padding(10.dp).size(24.dp))
-            }
+    val switchLabel = stringResource(R.string.active_title)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Lamp with a soft ring, like the lit indicator on a platform board.
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .background(lamp.copy(alpha = 0.28f), CircleShape)
+                    .padding(4.dp)
+                    .background(lamp, CircleShape),
+            )
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.active_title), fontWeight = FontWeight.SemiBold)
-                Text(
-                    stringResource(statusRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = statusColor,
-                )
-            }
+            Text(
+                text = stringResource(wordRes),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
             Switch(
                 checked = settings.qrismonActive,
-                onCheckedChange = {
-                    onSettingsChange(settings.copy(qrismonActive = it))
-                },
+                onCheckedChange = { onSettingsChange(settings.copy(qrismonActive = it)) },
+                modifier = Modifier.semantics { contentDescription = switchLabel },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Line.Board,
+                    checkedTrackColor = Line.LampOn,
+                    checkedBorderColor = Line.LampOn,
+                    uncheckedThumbColor = Line.BoardMuted,
+                    uncheckedTrackColor = Line.Board,
+                    uncheckedBorderColor = Line.BoardMuted,
+                ),
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(detailRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = Line.BoardMuted,
+        )
+    }
+}
+
+/** The pipeline drawn as a commuter line: one station per thing that must be set up. */
+@Composable
+private fun PaymentRouteSection(
+    state: MainUiState,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenWebhookTab: () -> Unit,
+) {
+    val stops = paymentRoute(
+        active = state.settings.qrismonActive,
+        notificationAccessGranted = state.notificationAccessGranted,
+        merchantCount = state.settings.selectedMerchantIds.size,
+        webhookCount = state.settings.webhooks.size,
+    )
+    val lineOpen = stops.none { it.state == RouteStop.State.Closed }
+    Section {
+        Box {
+            // Rail runs between the first and last station centres.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = ROUTE_STOP_WIDTH / 2, end = ROUTE_STOP_WIDTH / 2, top = 9.dp)
+                    .height(6.dp)
+                    .background(if (lineOpen) Line.Route else Line.Closed, RoundedCornerShape(3.dp)),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                stops.forEach { stop ->
+                    RouteStation(
+                        stop = stop,
+                        onClick = when (stop.station) {
+                            RouteStop.Station.Notification -> onOpenNotificationAccess
+                            RouteStop.Station.Merchant, RouteStop.Station.Webhook -> onOpenWebhookTab
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ROUTE_STOP_WIDTH = 96.dp
+
+@Composable
+private fun RouteStation(stop: RouteStop, onClick: () -> Unit) {
+    val name = stringResource(
+        when (stop.station) {
+            RouteStop.Station.Notification -> R.string.route_notification
+            RouteStop.Station.Merchant -> R.string.route_merchant
+            RouteStop.Station.Webhook -> R.string.route_webhook
+        },
+    )
+    val detail = when {
+        stop.state == RouteStop.State.Closed -> stringResource(R.string.board_paused)
+        stop.station == RouteStop.Station.Notification -> stringResource(
+            if (stop.state == RouteStop.State.Ok) R.string.route_access_ok else R.string.route_access_missing,
+        )
+        stop.state == RouteStop.State.NeedsSetup -> stringResource(R.string.route_none)
+        stop.station == RouteStop.Station.Merchant -> stringResource(R.string.route_merchant_count, stop.count ?: 0)
+        else -> stringResource(R.string.route_webhook_count, stop.count ?: 0)
+    }
+    val detailColor = when (stop.state) {
+        RouteStop.State.Ok -> Line.InkMuted
+        RouteStop.State.NeedsSetup -> Line.Attention
+        RouteStop.State.Closed -> Line.Closed
+    }
+    Column(
+        modifier = Modifier
+            .width(ROUTE_STOP_WIDTH)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = name, onClick = onClick)
+            .padding(bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        StationMarker(stop.state)
+        Spacer(Modifier.height(8.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Line.Ink)
+        Text(
+            detail,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (stop.state == RouteStop.State.NeedsSetup) FontWeight.Bold else FontWeight.Normal,
+            color = detailColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Open ring for a working station; a filled amber stop with a mark when it needs setup. */
+@Composable
+private fun StationMarker(state: RouteStop.State) {
+    when (state) {
+        RouteStop.State.NeedsSetup -> Box(
+            Modifier
+                .size(24.dp)
+                .background(Line.Attention, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+
+        else -> Box(
+            Modifier
+                .size(24.dp)
+                .background(Color.White, CircleShape)
+                .border(5.dp, if (state == RouteStop.State.Ok) Line.Route else Line.Closed, CircleShape),
+        )
     }
 }
 
@@ -1457,44 +1580,58 @@ private fun TestBadge(simulated: Boolean = false, mode: String? = null) {
 @Composable
 private fun HistoryRow(item: HistoryItem, onEventClick: (String) -> Unit) {
     val clickable = item.eventId?.let { id -> Modifier.clickable { onEventClick(id) } } ?: Modifier
-    val accent = when {
+    // Each row is a stop on its line: payments on the route red, heartbeats on their own blue line.
+    val lineColor = when {
         item.kind != HistoryKind.IN && !item.success -> MaterialTheme.colorScheme.error
-        item.kind == HistoryKind.IN -> QrisColors.Emerald
-        item.kind == HistoryKind.OUT -> QrisColors.Sky
-        else -> QrisColors.Pink
+        item.kind == HistoryKind.HEARTBEAT -> Line.Heartbeat
+        item.kind == HistoryKind.OUT -> Line.Ok
+        else -> Line.Route
     }
-    Section(modifier = clickable, accent = accent) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // Line 1: amount (or heartbeat title) + badge.
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.amount?.let { "Rp$it" } ?: item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.isTest || item.isSimulated) TestBadge(simulated = item.isSimulated, mode = item.simMode)
-            }
-            // Line 2: direction · source/webhook · time.
-            val (icon, label) = when (item.kind) {
-                HistoryKind.IN -> Icons.Filled.Notifications to R.string.history_in
-                HistoryKind.OUT -> Icons.AutoMirrored.Filled.Send to R.string.history_out
-                HistoryKind.HEARTBEAT -> Icons.Filled.Favorite to R.string.history_heartbeat
-            }
-            DirectionLabel(
-                icon = icon,
-                text = stringResource(label),
-                trailing = (if (item.amount != null) "${item.title} · " else "") + formatTime(item.atMillis),
+    Section(modifier = clickable) {
+        Row {
+            Box(
+                Modifier
+                    .padding(top = if (item.amount != null) 9.dp else 5.dp)
+                    .size(14.dp)
+                    .background(Color.White, CircleShape)
+                    .border(4.dp, lineColor, CircleShape),
             )
-            item.sender?.takeIf { it.isNotBlank() }?.let {
-                Text(text = it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            when (item.kind) {
-                HistoryKind.IN -> IncomingBody(item)
-                HistoryKind.OUT -> OutgoingBody(item)
-                HistoryKind.HEARTBEAT -> HeartbeatBody(item)
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Line 1: amount (or heartbeat title) + badge.
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.amount?.let { "Rp$it" } ?: item.title,
+                        style = if (item.amount != null) {
+                            MaterialTheme.typography.headlineSmall
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.isTest || item.isSimulated) TestBadge(simulated = item.isSimulated, mode = item.simMode)
+                }
+                // Line 2: direction · source/webhook · time.
+                val (icon, label) = when (item.kind) {
+                    HistoryKind.IN -> Icons.Filled.Notifications to R.string.history_in
+                    HistoryKind.OUT -> Icons.AutoMirrored.Filled.Send to R.string.history_out
+                    HistoryKind.HEARTBEAT -> Icons.Filled.Favorite to R.string.history_heartbeat
+                }
+                DirectionLabel(
+                    icon = icon,
+                    text = stringResource(label),
+                    trailing = (if (item.amount != null) "${item.title} · " else "") + formatTime(item.atMillis),
+                )
+                item.sender?.takeIf { it.isNotBlank() }?.let {
+                    Text(text = it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                when (item.kind) {
+                    HistoryKind.IN -> IncomingBody(item)
+                    HistoryKind.OUT -> OutgoingBody(item)
+                    HistoryKind.HEARTBEAT -> HeartbeatBody(item)
+                }
             }
         }
     }
@@ -1509,8 +1646,10 @@ private fun IncomingBody(item: HistoryItem) {
         overflow = TextOverflow.Ellipsis,
     )
     val status = item.deliveryStatus ?: return
+    // Received above, delivered below: two halves of one trip.
+    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
     val (icon, color) = when (status) {
-        DeliveryStatus.Sent -> Icons.Filled.CheckCircle to QrisColors.Emerald
+        DeliveryStatus.Sent -> Icons.Filled.CheckCircle to Line.Ok
         DeliveryStatus.Failed -> Icons.Filled.Warning to MaterialTheme.colorScheme.error
         DeliveryStatus.Skipped -> Icons.Filled.Info to MaterialTheme.colorScheme.secondary
         DeliveryStatus.Pending, DeliveryStatus.Sending -> Icons.Filled.Refresh to MaterialTheme.colorScheme.secondary
@@ -1555,7 +1694,7 @@ internal fun shortError(error: String): String {
 @Composable
 private fun ResultLine(item: HistoryItem) {
     val (icon, color) = if (item.success) {
-        Icons.Filled.CheckCircle to QrisColors.Emerald
+        Icons.Filled.CheckCircle to Line.Ok
     } else {
         Icons.Filled.Warning to MaterialTheme.colorScheme.error
     }
@@ -1912,20 +2051,16 @@ private fun EmptyState(text: String) {
 @Composable
 internal fun Section(
     modifier: Modifier = Modifier,
-    accent: Color = LocalAccent.current,
     content: @Composable () -> Unit,
 ) {
+    // White on the grey ground is the only elevation; no shadow, no border.
     Card(
         modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        // Left stripe drawn behind instead of a Row, so content with subcomposition still measures fine.
-        Column(
-            modifier = Modifier
-                .drawBehind { drawRect(accent, size = Size(SECTION_STRIPE_WIDTH.toPx(), size.height)) }
-                .padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
-        ) {
+        Column(modifier = Modifier.padding(16.dp)) {
             content()
         }
     }

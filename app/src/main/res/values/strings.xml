@@ -243,7 +243,7 @@
     <string name="heartbeat_helper">Every 10 minutes while QRISMON is active, POST device status (listener, battery, screen, battery level) so your server knows this phone is alive.</string>
     <string name="heartbeat_url_label">Heartbeat URL (optional)</string>
     <string name="heartbeat_url_helper">Empty = derived from the webhook URL (shown in the field). Same X-Webhook-Secret header.</string>
-    <string name="heartbeat_waiting">♥ Heartbeat: waiting for first send</string>
+    <string name="heartbeat_waiting">Heartbeat: waiting for first send</string>
     <string name="heartbeat_ok">Heartbeat %1$s OK (HTTP %2$d)</string>
     <string name="heartbeat_fail">Heartbeat %1$s failed: %2$s</string>
     <string name="heartbeat_listener_on">Listener on</string>
@@ -259,4 +259,16 @@
     <string name="history_clear_confirm">Clear all</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
+    <string name="board_running">Running</string>
+    <string name="board_paused">Paused</string>
+    <string name="board_waiting">Waiting for access</string>
+    <string name="route_title">Payment route</string>
+    <string name="route_notification">Notification</string>
+    <string name="route_merchant">Merchant</string>
+    <string name="route_webhook">Webhook</string>
+    <string name="route_access_ok">Access on</string>
+    <string name="route_access_missing">No access</string>
+    <string name="route_none">Not set up</string>
+    <string name="route_merchant_count">%1$d selected</string>
+    <string name="route_webhook_count">%1$d set</string>
 </resources>
