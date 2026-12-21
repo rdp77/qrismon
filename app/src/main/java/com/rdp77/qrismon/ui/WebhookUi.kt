@@ -29,6 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -244,12 +248,20 @@ private fun HeartbeatLine(log: HeartbeatLogEntity?) {
         return
     }
     val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(log.sentAtMillis))
-    val (text, color) = if (log.success) {
-        "♥ " + stringResource(R.string.heartbeat_ok, time, log.responseCode ?: 0) to MaterialTheme.colorScheme.primary
+    if (log.success) {
+        IconLine(Icons.Filled.Favorite, stringResource(R.string.heartbeat_ok, time, log.responseCode ?: 0), Line.Heartbeat)
     } else {
-        "✗ " + stringResource(R.string.heartbeat_fail, time, log.error) to MaterialTheme.colorScheme.error
+        IconLine(Icons.Filled.Warning, stringResource(R.string.heartbeat_fail, time, log.error), MaterialTheme.colorScheme.error)
     }
-    Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+}
+
+@Composable
+private fun IconLine(icon: ImageVector, text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+    }
 }
 
 @Composable
@@ -290,16 +302,16 @@ private fun TestResultLine(testState: WebhookTestState?, currentUrl: String) {
             }
             if (resultUrl != currentUrl.trim()) return
             when (result) {
-                is WebhookResult.Success -> Text(
-                    "✓ " + stringResource(R.string.webhook_test_ok, result.code),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                is WebhookResult.Success -> IconLine(
+                    Icons.Filled.CheckCircle,
+                    stringResource(R.string.webhook_test_ok, result.code),
+                    Line.Ok,
                 )
 
-                is WebhookResult.Failure -> Text(
-                    "✗ " + stringResource(R.string.webhook_test_fail, result.reason),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
+                is WebhookResult.Failure -> IconLine(
+                    Icons.Filled.Warning,
+                    stringResource(R.string.webhook_test_fail, result.reason),
+                    MaterialTheme.colorScheme.error,
                 )
             }
         }

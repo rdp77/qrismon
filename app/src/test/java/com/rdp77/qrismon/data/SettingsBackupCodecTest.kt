@@ -15,7 +15,7 @@ class SettingsBackupCodecTest {
         defaultWebhookId = "a",
         merchantWebhookIds = mapOf("bri" to "b"),
         selectedMerchantIds = setOf("bri", "dana"),
-        qrisHookActive = false,
+        qrismonActive = false,
         debugModeEnabled = true,
         debugWatchedPackages = setOf("com.example.wallet"),
     )
@@ -77,9 +77,22 @@ class SettingsBackupCodecTest {
 
     @Test
     fun rejectsMissingField() {
-        val json = JSONObject(SettingsBackupCodec.encode(settings)).apply { remove("qrisHookActive") }
+        val json = JSONObject(SettingsBackupCodec.encode(settings)).apply { remove("qrismonActive") }
 
         assertInvalid(json.toString())
+    }
+
+    @Test
+    fun acceptsLegacyActiveKey() {
+        val json = JSONObject(SettingsBackupCodec.encode(settings)).apply {
+            remove("qrismonActive")
+            put("qrisHookActive", false)
+        }
+
+        val result = SettingsBackupCodec.decode(json.toString())
+
+        assertTrue("expected Success, got $result", result is SettingsImportResult.Success)
+        assertEquals(false, (result as SettingsImportResult.Success).settings.qrismonActive)
     }
 
     private fun assertInvalid(json: String) {

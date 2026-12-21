@@ -59,7 +59,7 @@ Merchant routes or a default webhook that point at a webhook missing from the fi
   "defaultWebhookId": "a1b2",
   "merchantWebhookIds": { "dana": "a1b2" },
   "selectedMerchantIds": ["dana"],
-  "qrisHookActive": true,
+  "qrismonActive": true,
   "debugModeEnabled": false,
   "debugWatchedPackages": []
 }

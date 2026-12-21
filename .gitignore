@@ -10,3 +10,5 @@ app/build/
 secret
 graphify-out/
 dist/
+
+.impeccable/

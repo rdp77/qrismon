@@ -43,7 +43,7 @@ class SettingsRepository(context: Context) {
                 preferences[Keys.MerchantWebhookIdsJson],
             ),
             selectedMerchantIds = preferences[Keys.SelectedMerchantIds].orEmpty(),
-            qrisHookActive = preferences[Keys.QrisHookActive]
+            qrismonActive = preferences[Keys.QrismonActive]
                 ?: preferences[Keys.LegacyWatcherEnabled]
                 ?: true,
             debugModeEnabled = preferences[Keys.DebugModeEnabled] ?: false,
@@ -64,7 +64,7 @@ class SettingsRepository(context: Context) {
             preferences.remove(Keys.LegacyWebhookUrl)
             preferences.remove(Keys.LegacySecret)
             preferences[Keys.SelectedMerchantIds] = settings.selectedMerchantIds
-            preferences[Keys.QrisHookActive] = settings.qrisHookActive
+            preferences[Keys.QrismonActive] = settings.qrismonActive
             preferences[Keys.DebugModeEnabled] = settings.debugModeEnabled
             preferences[Keys.DebugWatchedPackages] = settings.debugWatchedPackages
         }
@@ -77,7 +77,7 @@ class SettingsRepository(context: Context) {
         val LegacyWebhookUrl = stringPreferencesKey("webhook_url")
         val LegacySecret = stringPreferencesKey("secret")
         val SelectedMerchantIds = stringSetPreferencesKey("selected_merchant_ids")
-        val QrisHookActive = booleanPreferencesKey("qris_hook_active")
+        val QrismonActive = booleanPreferencesKey("qris_hook_active")
         val LegacyWatcherEnabled = booleanPreferencesKey("watcher_enabled")
         val DebugModeEnabled = booleanPreferencesKey("debug_mode_enabled")
         val DebugWatchedPackages = stringSetPreferencesKey("debug_watched_packages")

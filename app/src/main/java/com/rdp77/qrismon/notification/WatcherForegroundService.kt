@@ -55,7 +55,7 @@ class WatcherForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         scope.launch {
             val settings = AppGraph.get(applicationContext).settingsRepository.settings.first()
-            if (!settings.qrisHookActive) {
+            if (!settings.qrismonActive) {
                 stopSelf()
             }
         }

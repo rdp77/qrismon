@@ -242,7 +242,7 @@
     <string name="heartbeat_helper">Tiap 10 menit selama QRISMON aktif, kirim POST status HP (listener, baterai, layar, level baterai) supaya server tahu HP ini masih hidup.</string>
     <string name="heartbeat_url_label">URL heartbeat (opsional)</string>
     <string name="heartbeat_url_helper">Kosong = diturunkan dari URL webhook (contoh di dalam kolom). Header X-Webhook-Secret yang sama.</string>
-    <string name="heartbeat_waiting">♥ Heartbeat: menunggu kiriman pertama</string>
+    <string name="heartbeat_waiting">Heartbeat: menunggu kiriman pertama</string>
     <string name="heartbeat_ok">Heartbeat %1$s OK (HTTP %2$d)</string>
     <string name="heartbeat_fail">Heartbeat %1$s gagal: %2$s</string>
     <string name="heartbeat_listener_on">Listener aktif</string>
@@ -258,4 +258,16 @@
     <string name="history_clear_confirm">Hapus semua</string>
     <string name="history_today">Hari ini</string>
     <string name="history_yesterday">Kemarin</string>
+    <string name="board_running">Berjalan</string>
+    <string name="board_paused">Dijeda</string>
+    <string name="board_waiting">Menunggu izin</string>
+    <string name="route_title">Jalur pembayaran</string>
+    <string name="route_notification">Notifikasi</string>
+    <string name="route_merchant">Merchant</string>
+    <string name="route_webhook">Webhook</string>
+    <string name="route_access_ok">Izin aktif</string>
+    <string name="route_access_missing">Belum diizinkan</string>
+    <string name="route_none">Belum diatur</string>
+    <string name="route_merchant_count">%1$d dipilih</string>
+    <string name="route_webhook_count">%1$d terpasang</string>
 </resources>

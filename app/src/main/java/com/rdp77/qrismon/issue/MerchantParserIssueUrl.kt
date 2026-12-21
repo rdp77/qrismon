@@ -25,7 +25,7 @@ object MerchantParserIssueUrl {
         "package_name" to info.packageName,
         "expected_payment_details" to info.expectedDetails.trim(),
         "debug_payload" to if (payloadFitsUrl(info.debugPayload)) info.debugPayload else "",
-        "qris_hook_version" to info.appVersion,
+        "qrismon_version" to info.appVersion,
         "android_version" to info.androidVersion,
     )
 

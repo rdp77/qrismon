@@ -15,7 +15,7 @@ data class AppSettings(
     val defaultWebhookId: String? = null,
     val merchantWebhookIds: Map<String, String> = emptyMap(),
     val selectedMerchantIds: Set<String> = emptySet(),
-    val qrisHookActive: Boolean = true,
+    val qrismonActive: Boolean = true,
     val debugModeEnabled: Boolean = false,
     val debugWatchedPackages: Set<String> = emptySet(),
 ) {

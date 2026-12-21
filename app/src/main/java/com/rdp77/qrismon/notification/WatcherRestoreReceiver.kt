@@ -18,7 +18,7 @@ class WatcherRestoreReceiver : BroadcastReceiver() {
         AppGraph.get(appContext).applicationScope.launch {
             runCatching {
                 val settings = AppGraph.get(appContext).settingsRepository.settings.first()
-                if (settings.qrisHookActive && NotificationAccessHelper.isGranted(appContext)) {
+                if (settings.qrismonActive && NotificationAccessHelper.isGranted(appContext)) {
                     NotificationListenerService.requestRebind(
                         ComponentName(appContext, QrisNotificationListenerService::class.java),
                     )

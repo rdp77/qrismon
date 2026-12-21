@@ -24,7 +24,7 @@ class NotificationProcessor(
             val graph = AppGraph.get(context)
             val settings = graph.settingsRepository.settings.first()
 
-            if (settings.qrisHookActive && settings.debugModeEnabled && sbn.packageName in settings.debugWatchedPackages) {
+            if (settings.qrismonActive && settings.debugModeEnabled && sbn.packageName in settings.debugWatchedPackages) {
                 graph.debugNotificationRepository.insert(
                     DebugNotificationPayloadBuilder.build(sbn, packageManager),
                 )
@@ -50,7 +50,7 @@ class NotificationProcessor(
         simulated: Boolean = false,
         deliver: Boolean = true,
     ): Outcome {
-        if (!settings.qrisHookActive) return Outcome.Inactive
+        if (!settings.qrismonActive) return Outcome.Inactive
         if (settings.debugModeEnabled) return Outcome.DebugMode
 
         val graph = AppGraph.get(context)

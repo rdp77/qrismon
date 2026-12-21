@@ -99,7 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val previous = graph.settingsRepository.settings.first()
             graph.settingsRepository.updateSettings(settings)
-            applyQrisHookActiveState(settings.qrisHookActive && NotificationAccessHelper.isGranted(getApplication()))
+            applyQrismonActiveState(settings.qrismonActive && NotificationAccessHelper.isGranted(getApplication()))
             // Fresh heartbeat right after it is enabled or re-pointed, instead of waiting 10 minutes.
             if (settings.heartbeatTargets() != previous.heartbeatTargets()) {
                 launch(Dispatchers.IO) { graph.heartbeatSender.sendAll() }
@@ -252,14 +252,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadInstalledApps()
     }
 
-    fun syncQrisHookActive(notificationAccessGranted: Boolean) {
+    fun syncQrismonActive(notificationAccessGranted: Boolean) {
         viewModelScope.launch {
             val settings = graph.settingsRepository.settings.first()
-            applyQrisHookActiveState(settings.qrisHookActive && notificationAccessGranted)
+            applyQrismonActiveState(settings.qrismonActive && notificationAccessGranted)
         }
     }
 
-    private fun applyQrisHookActiveState(shouldRun: Boolean) {
+    private fun applyQrismonActiveState(shouldRun: Boolean) {
         if (shouldRun) {
             WatcherForegroundService.start(getApplication())
         } else {

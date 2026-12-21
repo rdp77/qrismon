@@ -70,7 +70,7 @@ class HeartbeatSender(
         val targets = settings.webhooks.filter { it.heartbeatEnabled }
         if (targets.isEmpty()) return
         val now = System.currentTimeMillis()
-        val status = deviceStatus(settings.qrisHookActive)
+        val status = deviceStatus(settings.qrismonActive)
         val payload = HeartbeatPayload.build(status, now)
         targets.forEach { endpoint ->
             val result = client.sendHeartbeat(endpoint, payload)
@@ -79,11 +79,11 @@ class HeartbeatSender(
         runCatching { logDao.deleteOlderThan(now - HeartbeatLogEntity.RETENTION_MS) }
     }
 
-    private fun deviceStatus(qrisHookActive: Boolean): DeviceStatus {
+    private fun deviceStatus(qrismonActive: Boolean): DeviceStatus {
         val power = context.getSystemService(PowerManager::class.java)
         val batteryManager = context.getSystemService(BatteryManager::class.java)
         return DeviceStatus(
-            listener = qrisHookActive && NotificationAccessHelper.isGranted(context),
+            listener = qrismonActive && NotificationAccessHelper.isGranted(context),
             battery = power?.isIgnoringBatteryOptimizations(context.packageName) == true,
             overlay = Settings.canDrawOverlays(context),
             screen = power?.isInteractive == true,
