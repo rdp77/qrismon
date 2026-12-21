@@ -58,7 +58,13 @@ private val ColorScheme = lightColorScheme(
     onSurfaceVariant = Line.InkMuted,
     outline = Color(0xFFC3CAD6),
     outlineVariant = Color(0xFFDCE1E9),
+    // Sheets, dialogs and menus read these; unset they fall back to Material's lavender baseline.
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
     surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE6EAF0),
+    surfaceTint = Line.Board,
 )
 
 /** Station signage: headings are heavy, amounts tight; body stays default Roboto. */

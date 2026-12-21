@@ -39,7 +39,7 @@ Backend-agnostic, on-device bridge from Android payment notifications to any HTT
 
 ## Evidence on Hand
 
-- README screenshots in `.github/images/1.jpg`–`7.jpg` (old look).
+- README screenshots in `docs/screenshots/` (dummy data).
 - No logo asset beyond the default launcher background colour.
 
 ## Product Principles

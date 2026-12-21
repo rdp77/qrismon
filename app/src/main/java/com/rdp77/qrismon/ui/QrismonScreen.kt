@@ -1581,8 +1581,9 @@ private fun TestBadge(simulated: Boolean = false, mode: String? = null) {
 private fun HistoryRow(item: HistoryItem, onEventClick: (String) -> Unit) {
     val clickable = item.eventId?.let { id -> Modifier.clickable { onEventClick(id) } } ?: Modifier
     // Each row is a stop on its line: payments on the route red, heartbeats on their own blue line.
+    val failed = item.kind != HistoryKind.IN && !item.success
     val lineColor = when {
-        item.kind != HistoryKind.IN && !item.success -> MaterialTheme.colorScheme.error
+        failed -> MaterialTheme.colorScheme.error
         item.kind == HistoryKind.HEARTBEAT -> Line.Heartbeat
         item.kind == HistoryKind.OUT -> Line.Ok
         else -> Line.Route
@@ -1593,7 +1594,8 @@ private fun HistoryRow(item: HistoryItem, onEventClick: (String) -> Unit) {
                 Modifier
                     .padding(top = if (item.amount != null) 9.dp else 5.dp)
                     .size(14.dp)
-                    .background(Color.White, CircleShape)
+                    // Failures are a filled stop, so they differ from the red payment ring by shape too.
+                    .background(if (failed) lineColor else Color.White, CircleShape)
                     .border(4.dp, lineColor, CircleShape),
             )
             Spacer(Modifier.width(12.dp))

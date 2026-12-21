@@ -19,15 +19,13 @@ QRISMON is a native Android Kotlin app that watches QRIS payment notifications f
 
 ## Screenshots
 
-<p>
-  <img src=".github/images/1.jpg" alt="QRISMON screenshot 1" width="180">
-  <img src=".github/images/2.jpg" alt="QRISMON screenshot 2" width="180">
-  <img src=".github/images/3.jpg" alt="QRISMON screenshot 3" width="180">
-  <img src=".github/images/4.jpg" alt="QRISMON screenshot 4" width="180">
-  <img src=".github/images/5.jpg" alt="QRISMON screenshot 5" width="180">
-  <img src=".github/images/6.jpg" alt="QRISMON screenshot 6" width="180">
-  <img src=".github/images/7.jpg" alt="QRISMON screenshot 7" width="180">
-</p>
+Screenshots use dummy data: two test webhooks and simulated Rp1 payments.
+
+| Home | Webhook | Webhook editor | History |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.jpg" alt="Home" width="200"> | <img src="docs/screenshots/webhook.jpg" alt="Webhook" width="200"> | <img src="docs/screenshots/webhook-editor.jpg" alt="Webhook editor" width="200"> | <img src="docs/screenshots/history.jpg" alt="History" width="200"> |
+| **History: failed** | **Event detail** | **Debug** | **Settings** |
+| <img src="docs/screenshots/history-failed.jpg" alt="History: failed" width="200"> | <img src="docs/screenshots/event-detail.jpg" alt="Event detail" width="200"> | <img src="docs/screenshots/debug.jpg" alt="Debug" width="200"> | <img src="docs/screenshots/settings.jpg" alt="Settings" width="200"> |
 
 ## Features
 
