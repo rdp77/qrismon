@@ -22,6 +22,7 @@ object SettingsBackupCodec {
     const val VERSION = 1
     const val MIME_TYPE = "application/json"
     const val FILE_NAME = "qrismon-settings.json"
+    private const val LEGACY_ACTIVE_KEY = "qrisHookActive"
 
     fun encode(settings: AppSettings): String {
         return JSONObject()
@@ -31,7 +32,7 @@ object SettingsBackupCodec {
             .put("defaultWebhookId", settings.defaultWebhookId ?: JSONObject.NULL)
             .put("merchantWebhookIds", JSONObject(settings.merchantWebhookIds))
             .put("selectedMerchantIds", JSONArray(settings.selectedMerchantIds.sorted()))
-            .put("qrisHookActive", settings.qrisHookActive)
+            .put("qrismonActive", settings.qrismonActive)
             .put("debugModeEnabled", settings.debugModeEnabled)
             .put("debugWatchedPackages", JSONArray(settings.debugWatchedPackages.sorted()))
             .toString(2)
@@ -72,10 +73,15 @@ object SettingsBackupCodec {
             defaultWebhookId = defaultWebhookId,
             merchantWebhookIds = mapping,
             selectedMerchantIds = root.getJSONArray("selectedMerchantIds").toStringSet(),
-            qrisHookActive = root.getBoolean("qrisHookActive"),
+            qrismonActive = root.activeFlag(),
             debugModeEnabled = root.getBoolean("debugModeEnabled"),
             debugWatchedPackages = root.getJSONArray("debugWatchedPackages").toStringSet(),
         )
+    }
+
+    /** Files exported before the QRISMON rename still use the old key. */
+    private fun JSONObject.activeFlag(): Boolean {
+        return if (has(LEGACY_ACTIVE_KEY) && !has("qrismonActive")) getBoolean(LEGACY_ACTIVE_KEY) else getBoolean("qrismonActive")
     }
 
     private fun requireUsableUrl(url: String, label: String) {

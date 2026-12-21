@@ -22,7 +22,7 @@ class MerchantParserIssueUrlTest {
         assertEquals("com.interactive.qrisid", fields["package_name"])
         assertEquals("Amount: Rp10.000", fields["expected_payment_details"])
         assertEquals("{\"a\":1}", fields["debug_payload"])
-        assertEquals("1.2.3", fields["qris_hook_version"])
+        assertEquals("1.2.3", fields["qrismon_version"])
         assertEquals("Android 14, Google Pixel 7", fields["android_version"])
     }
 

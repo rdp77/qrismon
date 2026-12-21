@@ -1,8 +1,8 @@
 <resources>
-    <style name="Theme.QrisHook" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.Qrismon" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="android:statusBarColor">#F7F8FA</item>
+        <item name="android:statusBarColor">#4F46E5</item>
     </style>
 </resources>

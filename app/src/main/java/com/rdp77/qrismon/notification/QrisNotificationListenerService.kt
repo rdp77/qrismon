@@ -21,7 +21,7 @@ class QrisNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         AppGraph.get(applicationContext).applicationScope.launch {
             val settings = AppGraph.get(applicationContext).settingsRepository.settings.first()
-            if (settings.qrisHookActive) {
+            if (settings.qrismonActive) {
                 WatcherForegroundService.start(applicationContext)
             } else {
                 WatcherForegroundService.stop(applicationContext)

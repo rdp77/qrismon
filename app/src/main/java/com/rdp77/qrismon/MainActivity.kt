@@ -22,8 +22,8 @@ import androidx.core.content.ContextCompat
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.rdp77.qrismon.data.SettingsBackupCodec
 import com.rdp77.qrismon.notification.NotificationAccessHelper
-import com.rdp77.qrismon.ui.QrisHookScreen
-import com.rdp77.qrismon.ui.QrisHookTheme
+import com.rdp77.qrismon.ui.QrismonScreen
+import com.rdp77.qrismon.ui.QrismonTheme
 
 class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -47,11 +47,11 @@ class MainActivity : AppCompatActivity() {
         refreshSystemAccessState()
         requestNotificationPermissionIfNeeded()
         setContent {
-            QrisHookTheme {
+            QrismonTheme {
                 val state by viewModel.uiState.collectAsState()
                 val history = viewModel.pagedHistory.collectAsLazyPagingItems()
                 val debugLogs = viewModel.pagedDebugLogs.collectAsLazyPagingItems()
-                QrisHookScreen(
+                QrismonScreen(
                     state = state.copy(
                         notificationAccessGranted = notificationAccessGranted,
                         ignoringBatteryOptimizations = ignoringBatteryOptimizations,
@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSystemAccessState() {
         notificationAccessGranted = isNotificationAccessGranted()
         ignoringBatteryOptimizations = isIgnoringBatteryOptimizations()
-        viewModel.syncQrisHookActive(notificationAccessGranted)
+        viewModel.syncQrismonActive(notificationAccessGranted)
     }
 
     private fun packageUri(): Uri {

@@ -67,6 +67,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.style.TextOverflow
 import com.rdp77.qrismon.data.HistoryFilter
 import com.rdp77.qrismon.webhook.WebhookTestEvent
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,11 +116,12 @@ import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
+private val SECTION_STRIPE_WIDTH = 5.dp
 private const val PRIVACY_POLICY_URL = "https://github.com/rdp77/qrismon/blob/main/docs/privacy.md"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QrisHookScreen(
+fun QrismonScreen(
     state: MainUiState,
     history: LazyPagingItems<HistoryItem>,
     debugLogs: LazyPagingItems<DebugNotificationEntity>,
@@ -147,23 +153,25 @@ fun QrisHookScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.background(BrandGradient),
                 title = {
                     Column {
-                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold)
                         Text(
                             stringResource(selectedDestination.subtitleRes),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
+                            color = Color.White.copy(alpha = 0.9f),
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color.White,
                 ),
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 MainDestination.entries.forEach { destination ->
                     NavigationBarItem(
                         selected = selectedDestination == destination,
@@ -175,60 +183,67 @@ fun QrisHookScreen(
                             )
                         },
                         label = { Text(stringResource(destination.labelRes)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = destination.accent,
+                            indicatorColor = destination.accent,
+                        ),
                     )
                 }
             }
         },
     ) { padding ->
-        when (selectedDestination) {
-            MainDestination.Home -> HomeScreen(
-                state = state,
-                contentPadding = padding,
-                onSettingsChange = onSettingsChange,
-                onOpenNotificationAccess = onOpenNotificationAccess,
-                onOpenAppInfo = onOpenAppInfo,
-                onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
-            )
+        CompositionLocalProvider(LocalAccent provides selectedDestination.accent) {
+            when (selectedDestination) {
+                MainDestination.Home -> HomeScreen(
+                    state = state,
+                    contentPadding = padding,
+                    onSettingsChange = onSettingsChange,
+                    onOpenNotificationAccess = onOpenNotificationAccess,
+                    onOpenAppInfo = onOpenAppInfo,
+                    onRequestIgnoreBatteryOptimizations = onRequestIgnoreBatteryOptimizations,
+                )
 
-            MainDestination.Webhook -> WebhookScreen(
-                state = state,
-                contentPadding = padding,
-                onSettingsChange = onSettingsChange,
-                onTestDelivery = onTestDelivery,
-                onTestWebhook = onTestWebhook,
-                onSimulatePayment = onSimulatePayment,
-            )
+                MainDestination.Webhook -> WebhookScreen(
+                    state = state,
+                    contentPadding = padding,
+                    onSettingsChange = onSettingsChange,
+                    onTestDelivery = onTestDelivery,
+                    onTestWebhook = onTestWebhook,
+                    onSimulatePayment = onSimulatePayment,
+                )
 
-            MainDestination.Settings -> SettingsScreen(
-                state = state,
-                contentPadding = padding,
-                onOpenGitHub = onOpenGitHub,
-                onCheckForUpdates = onCheckForUpdates,
-                onOpenUpdate = onOpenUpdate,
-                onExportSettings = onExportSettings,
-                onImportSettings = onImportSettings,
-            )
+                MainDestination.Settings -> SettingsScreen(
+                    state = state,
+                    contentPadding = padding,
+                    onOpenGitHub = onOpenGitHub,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onOpenUpdate = onOpenUpdate,
+                    onExportSettings = onExportSettings,
+                    onImportSettings = onImportSettings,
+                )
 
-            MainDestination.History -> HistoryScreen(
-                searchQuery = state.historySearchQuery,
-                filter = state.historyFilter,
-                items = history,
-                contentPadding = padding,
-                onSearchChange = onHistorySearchChange,
-                onFilterChange = onHistoryFilterChange,
-                onEventClick = { selectedEventId = it },
-                onClearHistory = onClearHistory,
-            )
+                MainDestination.History -> HistoryScreen(
+                    searchQuery = state.historySearchQuery,
+                    filter = state.historyFilter,
+                    items = history,
+                    contentPadding = padding,
+                    onSearchChange = onHistorySearchChange,
+                    onFilterChange = onHistoryFilterChange,
+                    onEventClick = { selectedEventId = it },
+                    onClearHistory = onClearHistory,
+                )
 
-            MainDestination.Debug -> DebugModeScreen(
-                state = state,
-                debugLogs = debugLogs,
-                contentPadding = padding,
-                onSettingsChange = onSettingsChange,
-                onSearchChange = onDebugSearchChange,
-                onDebugLogClick = { selectedDebugLog = it },
-                onClearDebugLogs = onClearDebugLogs,
-            )
+                MainDestination.Debug -> DebugModeScreen(
+                    state = state,
+                    debugLogs = debugLogs,
+                    contentPadding = padding,
+                    onSettingsChange = onSettingsChange,
+                    onSearchChange = onDebugSearchChange,
+                    onDebugLogClick = { selectedDebugLog = it },
+                    onClearDebugLogs = onClearDebugLogs,
+                )
+            }
         }
     }
 
@@ -266,31 +281,37 @@ private enum class MainDestination(
     @StringRes val labelRes: Int,
     @StringRes val subtitleRes: Int,
     val icon: ImageVector,
+    val accent: Color,
 ) {
     Home(
         labelRes = R.string.nav_home,
         subtitleRes = R.string.subtitle_home,
         icon = Icons.Filled.Home,
+        accent = QrisColors.Indigo,
     ),
     Webhook(
         labelRes = R.string.nav_webhook,
         subtitleRes = R.string.subtitle_webhook,
         icon = Icons.AutoMirrored.Filled.Send,
+        accent = QrisColors.Sky,
     ),
     History(
         labelRes = R.string.nav_history,
         subtitleRes = R.string.subtitle_history,
         icon = Icons.AutoMirrored.Filled.List,
+        accent = QrisColors.Emerald,
     ),
     Debug(
         labelRes = R.string.nav_debug,
         subtitleRes = R.string.subtitle_debug,
         icon = Icons.Filled.Build,
+        accent = QrisColors.Orange,
     ),
     Settings(
         labelRes = R.string.nav_settings,
         subtitleRes = R.string.subtitle_settings,
         icon = Icons.Filled.Settings,
+        accent = QrisColors.Pink,
     ),
 }
 
@@ -323,11 +344,17 @@ private fun GroupHeader(
             .padding(top = 8.dp, start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .size(width = 4.dp, height = 18.dp)
+                .background(LocalAccent.current, MaterialTheme.shapes.small),
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
+            color = LocalAccent.current,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
         trailing()
@@ -346,7 +373,7 @@ private fun HomeScreen(
     ScreenColumn(contentPadding) {
         item { GroupHeader(stringResource(R.string.group_status)) }
         item {
-            QrisHookActiveSection(
+            QrismonActiveSection(
                 settings = state.settings,
                 notificationAccessGranted = state.notificationAccessGranted,
                 onSettingsChange = onSettingsChange,
@@ -758,35 +785,39 @@ private fun BatteryOptimizationSection(
 }
 
 @Composable
-private fun QrisHookActiveSection(
+private fun QrismonActiveSection(
     settings: AppSettings,
     notificationAccessGranted: Boolean,
     onSettingsChange: (AppSettings) -> Unit,
 ) {
-    Section {
+    val (statusRes, statusIcon, statusColor) = when {
+        !settings.qrismonActive -> Triple(R.string.active_paused, Icons.Filled.Info, QrisColors.Slate)
+        !notificationAccessGranted -> Triple(R.string.active_waiting, Icons.Filled.Warning, QrisColors.Orange)
+        else -> Triple(R.string.active_running, Icons.Filled.CheckCircle, QrisColors.Emerald)
+    }
+    Section(accent = statusColor) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Surface(shape = CircleShape, color = statusColor, contentColor = Color.White) {
+                Icon(statusIcon, contentDescription = null, modifier = Modifier.padding(10.dp).size(24.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.active_title), fontWeight = FontWeight.SemiBold)
                 Text(
-                    stringResource(
-                        when {
-                            !settings.qrisHookActive -> R.string.active_paused
-                            !notificationAccessGranted -> R.string.active_waiting
-                            else -> R.string.active_running
-                        },
-                    ),
+                    stringResource(statusRes),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusColor,
                 )
             }
             Switch(
-                checked = settings.qrisHookActive,
+                checked = settings.qrismonActive,
                 onCheckedChange = {
-                    onSettingsChange(settings.copy(qrisHookActive = it))
+                    onSettingsChange(settings.copy(qrismonActive = it))
                 },
             )
         }
@@ -1036,7 +1067,7 @@ private fun ModeGuideSection(settings: AppSettings) {
         Text(stringResource(R.string.mode_guide_title), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         rows.forEach { (active, debug, behavior) ->
-            val current = settings.qrisHookActive == active && settings.debugModeEnabled == debug
+            val current = settings.qrismonActive == active && settings.debugModeEnabled == debug
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1426,7 +1457,13 @@ private fun TestBadge(simulated: Boolean = false, mode: String? = null) {
 @Composable
 private fun HistoryRow(item: HistoryItem, onEventClick: (String) -> Unit) {
     val clickable = item.eventId?.let { id -> Modifier.clickable { onEventClick(id) } } ?: Modifier
-    Section(modifier = clickable) {
+    val accent = when {
+        item.kind != HistoryKind.IN && !item.success -> MaterialTheme.colorScheme.error
+        item.kind == HistoryKind.IN -> QrisColors.Emerald
+        item.kind == HistoryKind.OUT -> QrisColors.Sky
+        else -> QrisColors.Pink
+    }
+    Section(modifier = clickable, accent = accent) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // Line 1: amount (or heartbeat title) + badge.
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1473,7 +1510,7 @@ private fun IncomingBody(item: HistoryItem) {
     )
     val status = item.deliveryStatus ?: return
     val (icon, color) = when (status) {
-        DeliveryStatus.Sent -> Icons.Filled.CheckCircle to MaterialTheme.colorScheme.primary
+        DeliveryStatus.Sent -> Icons.Filled.CheckCircle to QrisColors.Emerald
         DeliveryStatus.Failed -> Icons.Filled.Warning to MaterialTheme.colorScheme.error
         DeliveryStatus.Skipped -> Icons.Filled.Info to MaterialTheme.colorScheme.secondary
         DeliveryStatus.Pending, DeliveryStatus.Sending -> Icons.Filled.Refresh to MaterialTheme.colorScheme.secondary
@@ -1518,7 +1555,7 @@ internal fun shortError(error: String): String {
 @Composable
 private fun ResultLine(item: HistoryItem) {
     val (icon, color) = if (item.success) {
-        Icons.Filled.CheckCircle to MaterialTheme.colorScheme.primary
+        Icons.Filled.CheckCircle to QrisColors.Emerald
     } else {
         Icons.Filled.Warning to MaterialTheme.colorScheme.error
     }
@@ -1875,14 +1912,20 @@ private fun EmptyState(text: String) {
 @Composable
 internal fun Section(
     modifier: Modifier = Modifier,
+    accent: Color = LocalAccent.current,
     content: @Composable () -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        // Left stripe drawn behind instead of a Row, so content with subcomposition still measures fine.
+        Column(
+            modifier = Modifier
+                .drawBehind { drawRect(accent, size = Size(SECTION_STRIPE_WIDTH.toPx(), size.height)) }
+                .padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
             content()
         }
     }

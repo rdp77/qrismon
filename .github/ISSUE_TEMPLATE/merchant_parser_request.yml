@@ -55,7 +55,7 @@ body:
       required: true
 
   - type: input
-    id: qris_hook_version
+    id: qrismon_version
     attributes:
       label: QRISMON version
       description: The QRISMON app version or build you used.

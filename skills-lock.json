@@ -51,6 +51,16 @@
       "sourceType": "autoskills-registry",
       "computedHash": "2c6409224fbb56ceff6655b73cb03a736ea6c89e622734752c568efafd59a964"
     },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "autoskills-registry",
+      "computedHash": "a4e6516a601f72ffd8bcd0d64609e8ba724d2ce92569a059a6890a5caadf072b"
+    },
+    "java-coding-standards": {
+      "source": "affaan-m/everything-claude-code",
+      "sourceType": "autoskills-registry",
+      "computedHash": "0eb8a23043dbddfd30e0bb50118c66d60641bf4327b162c3477b9824dc319ac7"
+    },
     "java-docs": {
       "source": "github/awesome-copilot",
       "sourceType": "autoskills-registry",
