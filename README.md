@@ -79,7 +79,3 @@ scripts/build-apk.sh release 1.2.0   # same, with a custom version
 ```
 
 Details: [docs/build-and-release.md](docs/build-and-release.md).
-
-## License
-
-QRISMON is released under the [MIT License](LICENSE).
