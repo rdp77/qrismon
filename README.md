@@ -74,7 +74,8 @@ Screenshots use dummy data: two test webhooks and simulated Rp1 payments.
 ## Quick Build
 
 ```bash
-scripts/build-apk.sh release   # tests + release APK -> dist/
+scripts/build-apk.sh release         # tests + release APK -> dist/, version from latest tag
+scripts/build-apk.sh release 1.2.0   # same, with a custom version
 ```
 
 Details: [docs/build-and-release.md](docs/build-and-release.md).

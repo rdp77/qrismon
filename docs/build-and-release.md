@@ -16,6 +16,8 @@ scripts/run-debug.sh            # build, install, launch on device, follow logca
 scripts/run-debug.sh -s SERIAL  # pick a device when several are connected
 scripts/build-apk.sh            # version from latest tag; tests + debug APK → dist/
 scripts/build-apk.sh release    # tests + release APK → dist/ (keystore env vars optional; without them it is signed with the debug key, like Flutter)
+scripts/build-apk.sh debug 1.2.0          # custom version instead of the tag (versionCode 10200)
+scripts/build-apk.sh release v1.2.0       # same, a leading v is accepted
 ```
 
 ## Automated releases
