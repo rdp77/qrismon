@@ -136,6 +136,7 @@
     <string name="update_failed">Update check failed: %1$s</string>
     <string name="update_err_http">HTTP %1$d</string>
     <string name="update_err_read">Could not read the latest release.</string>
+    <string name="update_err_rate_limited">GitHub is limiting checks from this network. Try again in an hour.</string>
     <string name="checking">Checking...</string>
     <string name="check_update">Check update</string>
     <string name="update">Update</string>

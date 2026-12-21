@@ -135,6 +135,7 @@
     <string name="update_failed">Gagal memeriksa pembaruan: %1$s</string>
     <string name="update_err_http">HTTP %1$d</string>
     <string name="update_err_read">Tidak dapat membaca rilis terbaru.</string>
+    <string name="update_err_rate_limited">GitHub membatasi pengecekan dari jaringan ini. Coba lagi dalam satu jam.</string>
     <string name="checking">Memeriksa...</string>
     <string name="check_update">Cek pembaruan</string>
     <string name="update">Perbarui</string>

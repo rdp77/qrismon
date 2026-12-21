@@ -915,6 +915,7 @@ private fun updateStateText(updateState: AppUpdateState): String {
             val detail = when (updateState.reason) {
                 AppUpdateState.Error.Reason.Http ->
                     stringResource(R.string.update_err_http, updateState.detail.toIntOrNull() ?: 0)
+                AppUpdateState.Error.Reason.RateLimited -> stringResource(R.string.update_err_rate_limited)
                 AppUpdateState.Error.Reason.Unreadable -> stringResource(R.string.update_err_read)
                 AppUpdateState.Error.Reason.Other -> updateState.detail
             }

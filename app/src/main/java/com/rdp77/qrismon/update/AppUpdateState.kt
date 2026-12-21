@@ -20,6 +20,8 @@ sealed interface AppUpdateState {
         enum class Reason {
             /** [detail] is the HTTP status code. */
             Http,
+            /** GitHub answered 403/429: too many checks from this network. */
+            RateLimited,
             Unreadable,
             /** [detail] is the raw exception message. */
             Other,
