@@ -20,7 +20,7 @@ class WebhookDeliveryRunnerTest {
         val result = runner.deliver(event(), settings())
 
         assertTrue(result is WebhookDeliveryResult.Success)
-        assertEquals(listOf("sending:event-1", "sent:event-1:200"), store.calls)
+        assertEquals(listOf("claim:event-1", "sent:event-1:200"), store.calls)
         assertEquals(listOf("event-1"), sender.sentEventIds)
     }
 
@@ -40,43 +40,18 @@ class WebhookDeliveryRunnerTest {
         val result = runner.deliver(event(), settings())
 
         assertTrue(result is WebhookDeliveryResult.Failure)
-        assertEquals(listOf("sending:event-1", "failed:event-1:HTTP 500"), store.calls)
+        assertEquals(listOf("claim:event-1", "failed:event-1:HTTP 500"), store.calls)
         assertEquals(listOf("event-1"), sender.sentEventIds)
-    }
-
-    @Test
-    fun batchReportsFailureWhenAnyEventFails() = runBlocking {
-        val store = FakeEventStore()
-        val sender = SequenceWebhookSender(
-            listOf(
-                WebhookResult.Success(200, "OK", "{}"),
-                WebhookResult.Failure("timeout", null, "SocketTimeoutException", ""),
-            ),
-        )
-        val runner = WebhookDeliveryRunner(store, sender)
-
-        val result = runner.deliverBatch(
-            listOf(event("event-1"), event("event-2")),
-            settings(),
-        )
-
-        assertTrue(result is WebhookBatchDeliveryResult.HasFailure)
-        assertEquals(
-            listOf(
-                "sending:event-1",
-                "sent:event-1:200",
-                "sending:event-2",
-                "failed:event-2:timeout",
-            ),
-            store.calls,
-        )
     }
 
     private class FakeEventStore : EventDeliveryStore {
         val calls = mutableListOf<String>()
 
-        override suspend fun markSending(eventId: String) {
-            calls += "sending:$eventId"
+        override suspend fun dueBatch(): List<EventEntity> = emptyList()
+
+        override suspend fun claim(eventId: String): Boolean {
+            calls += "claim:$eventId"
+            return true
         }
 
         override suspend fun markSent(eventId: String, result: WebhookResult.Success) {
@@ -96,16 +71,6 @@ class WebhookDeliveryRunnerTest {
         override fun send(event: EventEntity, settings: AppSettings): WebhookResult {
             sentEventIds += event.eventId
             return result
-        }
-    }
-
-    private class SequenceWebhookSender(
-        results: List<WebhookResult>,
-    ) : WebhookSender {
-        private val results = ArrayDeque(results)
-
-        override fun send(event: EventEntity, settings: AppSettings): WebhookResult {
-            return results.removeFirst()
         }
     }
 

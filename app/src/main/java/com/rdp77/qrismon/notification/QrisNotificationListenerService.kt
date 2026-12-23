@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.rdp77.qrismon.AppGraph
+import com.rdp77.qrismon.worker.MaintenanceWorker
+import com.rdp77.qrismon.worker.WebhookDeliveryWorker
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -19,6 +21,14 @@ class QrisNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        val missed = runCatching { activeNotifications?.toList() }.getOrNull().orEmpty()
+        AppGraph.get(applicationContext).applicationScope.launch {
+            processor.recoverMissed(missed)
+            AppGraph.get(applicationContext).healthMonitor.check()
+            // Events a killed process left behind.
+            WebhookDeliveryWorker.schedule(applicationContext)
+            MaintenanceWorker.ensureScheduled(applicationContext)
+        }
         AppGraph.get(applicationContext).applicationScope.launch {
             val settings = AppGraph.get(applicationContext).settingsRepository.settings.first()
             if (settings.qrismonActive) {

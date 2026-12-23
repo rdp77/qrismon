@@ -7,8 +7,8 @@ import androidx.room.TypeConverters
 import com.rdp77.qrismon.domain.DeliveryStatus
 
 @Database(
-    entities = [EventEntity::class, DebugNotificationEntity::class, WebhookAttemptEntity::class, HeartbeatLogEntity::class],
-    version = 9,
+    entities = [EventEntity::class, DebugNotificationEntity::class, WebhookAttemptEntity::class, HeartbeatLogEntity::class, SeenPaymentEntity::class],
+    version = 10,
     exportSchema = false,
 )
 @TypeConverters(AppTypeConverters::class)

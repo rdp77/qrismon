@@ -5,14 +5,14 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import com.rdp77.qrismon.domain.DeliveryStatus
 import com.rdp77.qrismon.domain.QrisPaymentEvent
+import com.rdp77.qrismon.webhook.RetryPolicy
 import com.rdp77.qrismon.webhook.WebhookResult
 import kotlinx.coroutines.flow.Flow
 
 class EventRepository(
     private val eventDao: EventDao,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : EventDeliveryStore {
-    fun recentEvents(): Flow<List<EventEntity>> = eventDao.observeRecent()
-
     fun pagedHistory(query: String, filter: HistoryFilter): Flow<PagingData<HistoryItem>> {
         return Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30),
@@ -28,16 +28,36 @@ class EventRepository(
         return entity
     }
 
+    /** Stores [event] unless [paymentKey] was recorded before; null for duplicates. */
+    suspend fun recordIfNew(event: QrisPaymentEvent, paymentKey: String, status: DeliveryStatus): EventEntity? {
+        val entity = EventEntity.fromEvent(event).copy(status = status)
+        return entity.takeIf { eventDao.insertIfNew(it, SeenPaymentEntity(paymentKey, clock())) }
+    }
+
+    val dailyTotals: Flow<List<DailyTotal>> = eventDao.observeDailyTotals()
+
+    suspend fun realPayments(): List<EventEntity> = eventDao.realPayments()
+
+    suspend fun prune() {
+        eventDao.deleteFinishedOlderThan(clock() - EVENT_RETENTION_MS)
+        eventDao.deleteSeenOlderThan(clock() - SEEN_RETENTION_MS)
+    }
+
+    suspend fun countRepeatedlyFailing(): Int = eventDao.countFailing(FAILING_AFTER_ATTEMPTS)
+
+    /** Manual retry: ignores backoff and the attempt limit, except for events being sent right now. */
+    suspend fun retryFailedNow() = eventDao.retryFailedNow()
+
+    /** When the next waiting event may be sent; null when nothing waits. */
+    suspend fun nextAttemptAt(): Long? = eventDao.nextAttemptAt()
+
     suspend fun clearHistory() = eventDao.clearHistory()
 
-    suspend fun pendingBatch(): List<EventEntity> = eventDao.pending()
+    override suspend fun dueBatch(): List<EventEntity> = eventDao.due(clock())
 
-    override suspend fun markSending(eventId: String) {
-        eventDao.updateStatus(
-            eventId = eventId,
-            status = DeliveryStatus.Sending,
-            lastError = "",
-        )
+    override suspend fun claim(eventId: String): Boolean {
+        val now = clock()
+        return eventDao.claim(eventId, now = now, leaseUntil = now + RetryPolicy.CLAIM_LEASE_MS) == 1
     }
 
     override suspend fun markSent(eventId: String, result: WebhookResult.Success) {
@@ -45,16 +65,19 @@ class EventRepository(
             eventId = eventId,
             status = DeliveryStatus.Sent,
             lastError = "",
-            attempt = WebhookAttemptEntity.fromResult(eventId, result),
+            nextAttemptAtMillis = RetryPolicy.NEVER,
+            attempt = WebhookAttemptEntity.fromResult(eventId, result, clock()),
         )
     }
 
     override suspend fun markFailed(eventId: String, result: WebhookResult.Failure) {
-        val attempt = WebhookAttemptEntity.fromResult(eventId, result)
+        val attempt = WebhookAttemptEntity.fromResult(eventId, result, clock())
+        val attempts = (eventDao.find(eventId)?.attempts ?: 0) + 1
         eventDao.recordDeliveryResult(
             eventId = eventId,
             status = DeliveryStatus.Failed,
             lastError = attempt.error,
+            nextAttemptAtMillis = RetryPolicy.nextAttemptAt(attempts, clock()),
             attempt = attempt,
         )
     }
@@ -69,7 +92,19 @@ class EventRepository(
             is WebhookResult.Failure -> markFailed(event.eventId, result)
         }
     }
+
+    companion object {
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        const val EVENT_RETENTION_MS = 365 * DAY_MS
+
+        /** Also the oldest notification a scan may recover: older ones may have lost their seen mark. */
+        const val SEEN_RETENTION_MS = 30 * DAY_MS
+        private const val FAILING_AFTER_ATTEMPTS = 3
+    }
 }
+
+/** Real payments of one local day; [day] is yyyy-MM-dd. */
+data class DailyTotal(val day: String, val count: Int, val amount: Long)
 
 /** History list filter; names are matched in [EventDao.historySource]. */
 enum class HistoryFilter { All, In, Out, Heartbeat, Failed }
@@ -107,7 +142,11 @@ data class HistoryItem(
 )
 
 interface EventDeliveryStore {
-    suspend fun markSending(eventId: String)
+    /** Events whose next attempt is due, oldest first. */
+    suspend fun dueBatch(): List<EventEntity>
+
+    /** Takes [eventId] for sending; false when it is sent, not due, or taken by another sender. */
+    suspend fun claim(eventId: String): Boolean
     suspend fun markSent(eventId: String, result: WebhookResult.Success)
     suspend fun markFailed(eventId: String, result: WebhookResult.Failure)
 }

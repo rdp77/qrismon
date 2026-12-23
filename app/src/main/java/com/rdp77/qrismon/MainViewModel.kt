@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import com.rdp77.qrismon.data.AppSettings
+import com.rdp77.qrismon.data.DailyTotal
+import com.rdp77.qrismon.data.PaymentCsv
 import com.rdp77.qrismon.data.HistoryFilter
 import com.rdp77.qrismon.data.HeartbeatLogEntity
 import com.rdp77.qrismon.data.DebugNotificationEntity
@@ -22,6 +24,7 @@ import com.rdp77.qrismon.merchant.MerchantRegistry
 import com.rdp77.qrismon.notification.NotificationAccessHelper
 import com.rdp77.qrismon.notification.NotificationProcessor
 import com.rdp77.qrismon.notification.PaymentSimulator
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.withContext
 import com.rdp77.qrismon.notification.WatcherForegroundService
@@ -29,6 +32,7 @@ import com.rdp77.qrismon.update.AppUpdateState
 import com.rdp77.qrismon.webhook.HeartbeatUrl
 import com.rdp77.qrismon.webhook.WebhookResult
 import com.rdp77.qrismon.webhook.WebhookTestEvent
+import com.rdp77.qrismon.worker.MaintenanceWorker
 import com.rdp77.qrismon.worker.WebhookDeliveryWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,7 +53,7 @@ private const val TAG = "MainViewModel"
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val graph = AppGraph.get(application)
-    private val installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    private val installedApps = MutableStateFlow<List<InstalledAppInfo>?>(null)
     private val historySearchQuery = MutableStateFlow("")
     private val historyFilter = MutableStateFlow(HistoryFilter.All)
     private val debugSearchQuery = MutableStateFlow("")
@@ -57,8 +61,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val webhookTests = MutableStateFlow<Map<String, WebhookTestState>>(emptyMap())
 
     init {
-        loadInstalledApps()
         checkForUpdates()
+        MaintenanceWorker.ensureScheduled(application)
+        viewModelScope.launch(Dispatchers.IO) { WebhookDeliveryWorker.schedule(application) }
     }
 
     val pagedHistory = historySearchQuery
@@ -75,15 +80,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState = combine(
         graph.settingsRepository.settings,
         installedApps,
-        combine(historySearchQuery, historyFilter, ::Pair),
+        combine(historySearchQuery, historyFilter, graph.eventRepository.dailyTotals, ::Triple),
         debugSearchQuery,
         combine(updateState, webhookTests, graph.heartbeatSender.latest, ::Triple),
-    ) { settings, apps, (historyQuery, filter), debugQuery, (update, tests, heartbeats) ->
+    ) { settings, apps, (historyQuery, filter, dailyTotals), debugQuery, (update, tests, heartbeats) ->
         MainUiState(
             settings = settings,
             installedApps = apps,
             historySearchQuery = historyQuery,
             historyFilter = filter,
+            dailyTotals = dailyTotals.associateBy { LocalDate.parse(it.day).toEpochDay() },
             debugSearchQuery = debugQuery,
             updateState = update,
             webhookTests = tests,
@@ -104,6 +110,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (settings.heartbeatTargets() != previous.heartbeatTargets()) {
                 launch(Dispatchers.IO) { graph.heartbeatSender.sendAll() }
             }
+            // A fixed URL or route should deliver what failed on the old one now, not at the next backoff.
+            if (settings.deliveryTargets() != previous.deliveryTargets()) retryPending()
         }
     }
 
@@ -116,6 +124,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 stream.bufferedWriter().use { it.write(json) }
             }
             showToast(app.getString(if (written != null) R.string.backup_export_done else R.string.backup_export_failed))
+        }
+    }
+
+    fun exportPayments(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val payments = graph.eventRepository.realPayments()
+            val written = fileAccess("payment export") {
+                val stream = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream for $uri")
+                stream.bufferedWriter().use { it.write(PaymentCsv.encode(payments)) }
+            }
+            showToast(
+                if (written != null) {
+                    app.resources.getQuantityString(R.plurals.report_export_done, payments.size, payments.size)
+                } else {
+                    app.getString(R.string.backup_export_failed)
+                },
+            )
         }
     }
 
@@ -176,8 +202,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         debugSearchQuery.value = query
     }
 
-    fun enqueueDelivery() {
-        WebhookDeliveryWorker.enqueue(getApplication())
+    fun retryPending() {
+        viewModelScope.launch(Dispatchers.IO) {
+            graph.eventRepository.retryFailedNow()
+            WebhookDeliveryWorker.schedule(getApplication())
+        }
     }
 
     fun simulatePayment(mode: NotificationProcessor.SimulationMode) {
@@ -248,14 +277,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refresh() {
-        loadInstalledApps()
-    }
-
     fun syncQrismonActive(notificationAccessGranted: Boolean) {
         viewModelScope.launch {
             val settings = graph.settingsRepository.settings.first()
             applyQrismonActiveState(settings.qrismonActive && notificationAccessGranted)
+            graph.healthMonitor.check()
         }
     }
 
@@ -267,7 +293,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun loadInstalledApps() {
+    /** Slow on phones with many apps, so only the Debug app picker asks for it. */
+    fun loadInstalledApps() {
         viewModelScope.launch(Dispatchers.IO) {
             val packageManager = getApplication<Application>().packageManager
             val apps = packageManager.installedApplicationsCompat()
@@ -300,9 +327,13 @@ private fun AppSettings.heartbeatTargets() = webhooks
     .filter { it.heartbeatEnabled }
     .map { Triple(it.id, HeartbeatUrl.resolve(it), it.secret) }
 
+private fun AppSettings.deliveryTargets() =
+    Triple(webhooks.map { Triple(it.id, it.url, it.secret) }, defaultWebhookId, merchantWebhookIds)
+
 data class MainUiState(
     val settings: AppSettings = AppSettings(),
-    val installedApps: List<InstalledAppInfo> = emptyList(),
+    /** Null until the app picker has loaded them. */
+    val installedApps: List<InstalledAppInfo>? = null,
     val appVersionName: String = BuildConfig.VERSION_NAME,
     val appVersionCode: Int = BuildConfig.VERSION_CODE,
     val updateState: AppUpdateState = AppUpdateState.Idle,
@@ -310,6 +341,8 @@ data class MainUiState(
     val heartbeats: Map<String, HeartbeatLogEntity> = emptyMap(),
     val historySearchQuery: String = "",
     val historyFilter: HistoryFilter = HistoryFilter.All,
+    /** Real payments per local day, keyed by epoch day. */
+    val dailyTotals: Map<Long, DailyTotal> = emptyMap(),
     val debugSearchQuery: String = "",
     val notificationAccessGranted: Boolean = false,
     val ignoringBatteryOptimizations: Boolean = false,

@@ -9,6 +9,7 @@ import com.rdp77.qrismon.data.DebugNotificationRepository
 import com.rdp77.qrismon.data.EventRepository
 import com.rdp77.qrismon.data.SettingsRepository
 import com.rdp77.qrismon.merchant.QrisNotificationMatcher
+import com.rdp77.qrismon.notification.HealthMonitor
 import com.rdp77.qrismon.update.GitHubUpdateChecker
 import com.rdp77.qrismon.webhook.HeartbeatSender
 import com.rdp77.qrismon.webhook.WebhookClient
@@ -31,7 +32,7 @@ object AppGraph {
             context,
             AppDatabase::class.java,
             "qris_hook.db",
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
 
         val settingsRepository = SettingsRepository(context)
         val eventRepository = EventRepository(database.eventDao())
@@ -40,6 +41,7 @@ object AppGraph {
         val webhookClient = WebhookClient()
         val webhookDeliveryRunner = WebhookDeliveryRunner(eventRepository, webhookClient)
         val heartbeatSender = HeartbeatSender(context, settingsRepository, webhookClient, database.heartbeatLogDao())
+        val healthMonitor = HealthMonitor(context, settingsRepository, eventRepository)
         val updateChecker = GitHubUpdateChecker()
         val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
@@ -121,6 +123,14 @@ object AppGraph {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_debug_notification_logs_capturedAtMillis` ON `debug_notification_logs` (`capturedAtMillis`)")
             db.execSQL("DROP INDEX IF EXISTS `index_webhook_attempts_eventId`")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_webhook_attempts_eventId_attemptedAtMillis` ON `webhook_attempts` (`eventId`, `attemptedAtMillis`)")
+        }
+    }
+
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE qris_events ADD COLUMN nextAttemptAtMillis INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `seen_payments` (`paymentKey` TEXT NOT NULL, `seenAtMillis` INTEGER NOT NULL, PRIMARY KEY(`paymentKey`))")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_seen_payments_seenAtMillis` ON `seen_payments` (`seenAtMillis`)")
         }
     }
 

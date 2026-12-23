@@ -40,6 +40,8 @@ Screenshots use dummy data: two test webhooks and simulated Rp1 payments.
 - One History timeline for incoming payments, outgoing webhook sends, and heartbeats, with filters (All, Incoming, Outgoing, Heartbeat, Failed), search, and Clear History.
 - Payment simulation (In, Out, All) to test the pipeline without a real transaction.
 - Debug mode for capturing raw notification payloads from selected apps.
+- Warning on the phone when notification access is off or a webhook keeps failing.
+- Signed webhook requests (HMAC-SHA256), daily totals in History, and payment export to CSV.
 - Settings backup: export webhooks, merchant routing, and modes to a JSON file and import them on another phone.
 - Five tabs: Home (status and permissions), Webhook (webhooks, merchants, simulation), History, Debug, Settings (language, backup, about, update check).
 

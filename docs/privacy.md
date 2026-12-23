@@ -2,7 +2,7 @@
 
 QRISMON has no accounts, analytics, or tracking.
 
-**Stays on your device:** notifications, event history, webhook send and heartbeat logs, debug logs, webhook URLs, and secrets. Payment events are sent only to the webhook URLs **you** configure. The maintainer never receives this data. A settings backup file you export (see [backup.md](backup.md)) contains your webhook URLs and secrets and goes only where you save it.
+**Stays on your device:** notifications, event history, webhook send and heartbeat logs, debug logs, webhook URLs, and secrets. Payment events are sent only to the webhook URLs **you** configure. The maintainer never receives this data. A settings backup file you export (see [backup.md](backup.md)) contains your webhook URLs and secrets and goes only where you save it. The same is true for a payment CSV, which contains payer names. The app opts out of Android cloud backup and phone-to-phone transfer, so this data is not copied by the system.
 
 **Network requests made by the app:**
 

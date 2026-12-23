@@ -164,7 +164,7 @@
     <string name="webhook_url_insecure">Not encrypted (http). Fine for local testing only.</string>
     <string name="webhook_url_cleartext_blocked">http:// is blocked in release builds. Use an https:// URL.</string>
     <string name="webhook_secret_label">Secret (optional)</string>
-    <string name="webhook_secret_helper">Sent as the X-Webhook-Secret header.</string>
+    <string name="webhook_secret_helper">Sent as the X-Webhook-Secret header and used to sign each request.</string>
     <string name="webhook_secret_show">Show</string>
     <string name="webhook_secret_hide">Hide</string>
     <string name="webhook_secret_generate">Generate</string>
@@ -271,4 +271,31 @@
     <string name="route_none">Not set up</string>
     <string name="route_merchant_count">%1$d selected</string>
     <string name="route_webhook_count">%1$d set</string>
+
+    <!-- Alerts -->
+    <string name="alert_channel_name">Problems</string>
+    <string name="alert_channel_desc">Warns when payments are not detected or not delivered</string>
+    <string name="alert_access_title">Payments are not being detected</string>
+    <string name="alert_access_text">Notification access is off. Open QRISMON and turn it on again.</string>
+    <string name="alert_webhook_title">Webhook keeps failing</string>
+    <plurals name="alert_webhook_text">
+        <item quantity="one">%1$d payment event has not reached your server after several attempts. Check the webhook URL and server.</item>
+        <item quantity="other">%1$d payment events have not reached your server after several attempts. Check the webhook URL and server.</item>
+    </plurals>
+
+    <!-- Payment report -->
+    <string name="report_title">Payment report</string>
+    <string name="report_desc">Save every real payment in History to a CSV file for bookkeeping. Tests and simulations are left out. The file contains payer names.</string>
+    <string name="report_export">Export CSV</string>
+    <plurals name="report_export_done">
+        <item quantity="one">%1$d payment exported</item>
+        <item quantity="other">%1$d payments exported</item>
+    </plurals>
+    <plurals name="history_day_total">
+        <item quantity="one">%1$d payment · %2$s</item>
+        <item quantity="other">%1$d payments · %2$s</item>
+    </plurals>
+    <string name="detail_next_attempt">Next attempt</string>
+    <string name="detail_next_attempt_never">Stopped after too many failures. Tap Retry pending in the Webhook tab.</string>
+    <string name="apps_loading">Loading apps...</string>
 </resources>

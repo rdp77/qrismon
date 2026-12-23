@@ -36,6 +36,8 @@ data class EventEntity(
     val updatedAtMillis: Long,
     val lastWebhookUrl: String = "",
     val merchantName: String? = null,
+    /** Earliest time a sender may take this event; see RetryPolicy. 0 = right away. */
+    val nextAttemptAtMillis: Long = 0L,
 ) {
     companion object {
         fun fromEvent(event: QrisPaymentEvent): EventEntity {

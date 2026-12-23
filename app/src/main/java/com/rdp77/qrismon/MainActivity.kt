@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.rdp77.qrismon.data.PaymentCsv
 import com.rdp77.qrismon.data.SettingsBackupCodec
 import com.rdp77.qrismon.notification.NotificationAccessHelper
 import com.rdp77.qrismon.ui.QrismonScreen
@@ -38,6 +39,9 @@ class MainActivity : AppCompatActivity() {
     private val exportSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument(SettingsBackupCodec.MIME_TYPE),
     ) { uri -> uri?.let(viewModel::exportSettings) }
+    private val exportPaymentsLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(PaymentCsv.MIME_TYPE),
+    ) { uri -> uri?.let(viewModel::exportPayments) }
     private val importSettingsLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::importSettings) }
@@ -80,6 +84,8 @@ class MainActivity : AppCompatActivity() {
                     },
                     onCheckForUpdates = viewModel::checkForUpdates,
                     onExportSettings = { exportSettingsLauncher.launch(SettingsBackupCodec.FILE_NAME) },
+                    onExportPayments = { exportPaymentsLauncher.launch(PaymentCsv.FILE_NAME) },
+                    onLoadInstalledApps = viewModel::loadInstalledApps,
                     // Some file managers label JSON as text/plain or octet-stream; the codec rejects non-backups.
                     onImportSettings = {
                         importSettingsLauncher.launch(arrayOf(SettingsBackupCodec.MIME_TYPE, "text/plain", "application/octet-stream"))
@@ -87,7 +93,7 @@ class MainActivity : AppCompatActivity() {
                     onOpenUpdate = { url ->
                         startActivitySafely(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     },
-                    onTestDelivery = viewModel::enqueueDelivery,
+                    onTestDelivery = viewModel::retryPending,
                     onTestWebhook = viewModel::testWebhook,
                     onSimulatePayment = viewModel::simulatePayment,
                     onClearDebugLogs = viewModel::clearDebugLogs,
@@ -102,7 +108,6 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshSystemAccessState()
-        viewModel.refresh()
     }
 
     private fun isNotificationAccessGranted(): Boolean {

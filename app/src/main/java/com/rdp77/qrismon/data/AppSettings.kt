@@ -28,6 +28,11 @@ data class AppSettings(
         return mapped ?: defaultWebhook
     }
 
+    fun collectsSamePaymentsAs(other: AppSettings): Boolean =
+        qrismonActive == other.qrismonActive &&
+            debugModeEnabled == other.debugModeEnabled &&
+            selectedMerchantIds == other.selectedMerchantIds
+
     /** Selected merchants that explicitly route to [webhookId]. */
     fun merchantsMappedTo(webhookId: String): Set<String> {
         return merchantWebhookIds.filterValues { it == webhookId }.keys

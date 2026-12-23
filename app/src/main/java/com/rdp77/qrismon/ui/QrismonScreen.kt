@@ -101,6 +101,7 @@ import com.rdp77.qrismon.MainUiState
 import com.rdp77.qrismon.R
 import com.rdp77.qrismon.BuildConfig
 import com.rdp77.qrismon.data.AppSettings
+import com.rdp77.qrismon.data.DailyTotal
 import com.rdp77.qrismon.data.DebugNotificationEntity
 import com.rdp77.qrismon.data.EventEntity
 import com.rdp77.qrismon.data.WebhookAttemptEntity
@@ -113,10 +114,13 @@ import com.rdp77.qrismon.issue.MerchantParserIssueUrl
 import com.rdp77.qrismon.issue.MerchantParserRequestInfo
 import com.rdp77.qrismon.issue.PayloadRedactor
 import com.rdp77.qrismon.update.AppUpdateState
+import com.rdp77.qrismon.webhook.RetryPolicy
 import com.rdp77.qrismon.webhook.WebhookPayloadBuilder
 import org.json.JSONObject
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
+import java.util.Locale
 
 private const val PRIVACY_POLICY_URL = "https://github.com/rdp77/qrismon/blob/main/docs/privacy.md"
 
@@ -138,6 +142,8 @@ fun QrismonScreen(
     onOpenUpdate: (String) -> Unit,
     onExportSettings: () -> Unit,
     onImportSettings: () -> Unit,
+    onExportPayments: () -> Unit,
+    onLoadInstalledApps: () -> Unit,
     onTestDelivery: () -> Unit,
     onTestWebhook: (WebhookEndpoint) -> Unit,
     onSimulatePayment: (NotificationProcessor.SimulationMode) -> Unit,
@@ -233,12 +239,14 @@ fun QrismonScreen(
                     onOpenUpdate = onOpenUpdate,
                     onExportSettings = onExportSettings,
                     onImportSettings = onImportSettings,
+                    onExportPayments = onExportPayments,
                 )
 
                 MainDestination.History -> HistoryScreen(
                     searchQuery = state.historySearchQuery,
                     filter = state.historyFilter,
                     items = history,
+                    dailyTotals = state.dailyTotals,
                     contentPadding = padding,
                     onSearchChange = onHistorySearchChange,
                     onFilterChange = onHistoryFilterChange,
@@ -253,6 +261,7 @@ fun QrismonScreen(
                     onSettingsChange = onSettingsChange,
                     onSearchChange = onDebugSearchChange,
                     onDebugLogClick = { selectedDebugLog = it },
+                    onLoadInstalledApps = onLoadInstalledApps,
                     onClearDebugLogs = onClearDebugLogs,
                 )
             }
@@ -471,10 +480,12 @@ private fun SettingsScreen(
     onOpenUpdate: (String) -> Unit,
     onExportSettings: () -> Unit,
     onImportSettings: () -> Unit,
+    onExportPayments: () -> Unit,
 ) {
     ScreenColumn(contentPadding) {
         item { LanguageSection() }
         item { BackupSection(onExport = onExportSettings, onImport = onImportSettings) }
+        item { PaymentReportSection(onExport = onExportPayments) }
         item { GroupHeader(stringResource(R.string.group_about)) }
         item {
             AppVersionSection(
@@ -494,6 +505,7 @@ private fun HistoryScreen(
     searchQuery: String,
     filter: HistoryFilter,
     items: LazyPagingItems<HistoryItem>,
+    dailyTotals: Map<Long, DailyTotal>,
     contentPadding: PaddingValues,
     onSearchChange: (String) -> Unit,
     onFilterChange: (HistoryFilter) -> Unit,
@@ -501,6 +513,8 @@ private fun HistoryScreen(
     onClearHistory: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    // Only next to the full list of payments; beside filtered rows the total would look wrong.
+    val showTotals = searchQuery.isBlank() && (filter == HistoryFilter.All || filter == HistoryFilter.In)
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -573,7 +587,7 @@ private fun HistoryScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val previous = if (index > 0) items.peek(index - 1) else null
                             if (previous == null || dayKey(previous.atMillis) != dayKey(item.atMillis)) {
-                                DayHeader(item.atMillis)
+                                DayHeader(item.atMillis, dailyTotals[dayKey(item.atMillis)].takeIf { showTotals })
                             }
                             HistoryRow(item = item, onEventClick = onEventClick)
                         }
@@ -600,6 +614,7 @@ private fun DebugModeScreen(
     onSettingsChange: (AppSettings) -> Unit,
     onSearchChange: (String) -> Unit,
     onDebugLogClick: (DebugNotificationEntity) -> Unit,
+    onLoadInstalledApps: () -> Unit,
     onClearDebugLogs: () -> Unit,
 ) {
     var showAppPicker by remember { mutableStateOf(false) }
@@ -610,7 +625,10 @@ private fun DebugModeScreen(
             DebugSettingsSection(
                 settings = state.settings,
                 onSettingsChange = onSettingsChange,
-                onPickApps = { showAppPicker = true },
+                onPickApps = {
+                    onLoadInstalledApps()
+                    showAppPicker = true
+                },
             )
         }
         item {
@@ -987,6 +1005,20 @@ private fun BackupSection(
 }
 
 @Composable
+private fun PaymentReportSection(onExport: () -> Unit) {
+    Section {
+        Text(stringResource(R.string.report_title), fontWeight = FontWeight.SemiBold)
+        Text(
+            stringResource(R.string.report_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onExport) { Text(stringResource(R.string.report_export)) }
+    }
+}
+
+@Composable
 private fun OpenSourceSection(
     onOpenGitHub: () -> Unit,
 ) {
@@ -1247,7 +1279,7 @@ private fun MerchantParserContributionSection() {
 
 @Composable
 private fun AppPickerDialog(
-    apps: List<InstalledAppInfo>,
+    apps: List<InstalledAppInfo>?,
     selectedPackages: Set<String>,
     onSelectedPackagesChange: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
@@ -1256,9 +1288,9 @@ private fun AppPickerDialog(
     val query = appSearch.trim()
     val filteredApps = remember(apps, query) {
         if (query.isBlank()) {
-            apps
+            apps.orEmpty()
         } else {
-            apps.filter { app ->
+            apps.orEmpty().filter { app ->
                 app.label.contains(query, ignoreCase = true) ||
                     app.packageName.contains(query, ignoreCase = true)
             }
@@ -1288,7 +1320,9 @@ private fun AppPickerDialog(
                     color = MaterialTheme.colorScheme.secondary,
                 )
                 Spacer(Modifier.height(8.dp))
-                if (filteredApps.isEmpty()) {
+                if (apps == null) {
+                    EmptyState(stringResource(R.string.apps_loading))
+                } else if (filteredApps.isEmpty()) {
                     EmptyState(stringResource(R.string.no_matching_apps))
                 } else {
                     LazyColumn(
@@ -1798,6 +1832,16 @@ private fun EventDetailDialog(
                         stringResource(R.string.detail_last_attempt),
                         event.lastWebhookAttemptAtMillis?.let(::formatMillis) ?: "-",
                     )
+                    if (event.status == DeliveryStatus.Failed && !event.isTest) {
+                        DetailLine(
+                            stringResource(R.string.detail_next_attempt),
+                            if (event.nextAttemptAtMillis == RetryPolicy.NEVER) {
+                                stringResource(R.string.detail_next_attempt_never)
+                            } else {
+                                formatMillis(maxOf(event.nextAttemptAtMillis, event.updatedAtMillis))
+                            },
+                        )
+                    }
                     DetailLine(stringResource(R.string.detail_updated), formatMillis(event.updatedAtMillis))
                 }
 
@@ -1906,7 +1950,7 @@ private fun dayKey(millis: Long): Long =
     java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
 
 @Composable
-private fun DayHeader(millis: Long) {
+private fun DayHeader(millis: Long, total: DailyTotal?) {
     val today = dayKey(System.currentTimeMillis())
     val day = dayKey(millis)
     val text = when (day) {
@@ -1914,14 +1958,27 @@ private fun DayHeader(millis: Long) {
         today - 1 -> stringResource(R.string.history_yesterday)
         else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
     }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.secondary,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        if (total != null) {
+            Text(
+                text = pluralStringResource(R.plurals.history_day_total, total.count, total.count, formatRupiah(total.amount)),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
+
+private fun formatRupiah(amount: Long): String = "Rp" + NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")).format(amount)
 
 private fun formatMillis(millis: Long): String {
     return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)

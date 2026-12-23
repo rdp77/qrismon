@@ -73,7 +73,11 @@ class WebhookClient : WebhookSender {
         }
 
         if (secret.isNotBlank()) {
-            requestBuilder.header("X-Webhook-Secret", secret)
+            val timestampSeconds = System.currentTimeMillis() / 1000
+            requestBuilder
+                .header("X-Webhook-Secret", secret)
+                .header(WebhookSignature.TIMESTAMP_HEADER, timestampSeconds.toString())
+                .header(WebhookSignature.SIGNATURE_HEADER, WebhookSignature.sign(secret, timestampSeconds, payload))
         }
 
         return runCatching {

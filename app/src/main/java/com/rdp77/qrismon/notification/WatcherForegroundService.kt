@@ -7,8 +7,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.rdp77.qrismon.AppGraph
 import com.rdp77.qrismon.AppLocale
@@ -16,17 +19,21 @@ import com.rdp77.qrismon.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import com.rdp77.qrismon.webhook.HEARTBEAT_INTERVAL_MS
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class WatcherForegroundService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val localizedContext: Context
         get() = AppLocale.localized(this)
+
+    // onListenerDisconnected runs before Android updates this setting, so watch the setting itself.
+    private val accessObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            scope.launch { AppGraph.get(applicationContext).healthMonitor.check() }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -43,12 +50,10 @@ class WatcherForegroundService : Service() {
         }
         // Lives as long as the service: heartbeat stops when QRISMON is turned off,
         // which is exactly the signal the server needs.
+        contentResolver.registerContentObserver(NotificationAccessHelper.settingUri, false, accessObserver)
+        HeartbeatReceiver.scheduleNext(this)
         scope.launch {
-            val sender = AppGraph.get(applicationContext).heartbeatSender
-            while (isActive) {
-                runCatching { sender.sendAll() }
-                delay(HEARTBEAT_INTERVAL_MS)
-            }
+            runCatching { AppGraph.get(applicationContext).heartbeatSender.sendAll() }
         }
     }
 
@@ -65,6 +70,8 @@ class WatcherForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(accessObserver)
+        HeartbeatReceiver.cancel(this)
         scope.cancel()
         super.onDestroy()
     }
