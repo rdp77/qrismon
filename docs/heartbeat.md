@@ -17,12 +17,12 @@ Each webhook has its own switch and URL, so one phone can report to several serv
 flowchart LR
     A[QRISMON Active on] --> S[Foreground service starts]
     S --> H[Send heartbeat to every<br/>webhook with Heartbeat on]
-    H --> W[Wait 10 minutes]
+    H --> W[Alarm in 10 minutes]
     W --> H
     O[QRISMON Active off] --> X[Service stops<br/>heartbeats stop]
 ```
 
-Heartbeats run inside the foreground watcher service, so they only run while **QRISMON Active** is on. Doze can delay a send on an idle phone, so give your alert some slack (for example: alert when none arrives for 25 minutes).
+Heartbeats use an Android alarm that also fires while the phone sleeps, and only run while **QRISMON Active** is on. Set **Battery** to no restrictions on Home so the alarm is exact; without it Android can delay it to about 17 minutes. An idle phone can still delay a send, so give your alert some slack (for example: alert when none arrives for 25 minutes).
 
 ## URL
 

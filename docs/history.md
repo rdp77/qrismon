@@ -29,4 +29,14 @@ The trash icon at the top of History (disabled when empty) asks for confirmation
 
 ## Retention
 
-Payments and send attempts are kept until you clear History or app data. Heartbeat logs are kept for 7 days.
+| Data | Kept for |
+| --- | --- |
+| Payments and send attempts | 1 year. A payment that is still being retried is kept until that ends. |
+| Heartbeat logs | 7 days |
+| Debug logs | 7 days |
+
+## Daily total and CSV
+
+Each day header shows the number and total of real payments for that day (filters **All** and **Incoming**, no search). Tests and simulations are not counted.
+
+For bookkeeping, **Settings** → **Payment report** → **Export CSV** saves all real payments. The file contains payer names, so keep it private.

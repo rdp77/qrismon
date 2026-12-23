@@ -20,6 +20,12 @@ scripts/build-apk.sh debug 1.2.0          # custom version instead of the tag (v
 scripts/build-apk.sh release v1.2.0       # same, a leading v is accepted
 ```
 
+Release builds are shrunk with R8, so test a release APK on a phone before you tag a version.
+
+## Checks
+
+`ci.yml` runs the unit tests and a release build for every pull request and every push to `main`.
+
 ## Automated releases
 
 The release workflow runs only when a version tag (`vX.Y.Z` or `X.Y.Z`) is pushed. It uses the tag as the app version (versionCode = MAJOR*10000 + MINOR*100 + PATCH), builds a release APK (signed with the `ANDROID_KEYSTORE_*` secrets, or the debug key if they are missing), creates a GitHub Release with generated notes, and uploads the APK. Branch pushes do not trigger a release.

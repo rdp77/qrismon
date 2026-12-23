@@ -52,6 +52,9 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Same as the Flutter template: without a keystore, sign with the debug key
             // so local release builds still install.
             signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "release" else "debug")
@@ -65,6 +68,11 @@ android {
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+
+    testOptions {
+        // Robolectric runs the Room, migration and notification tests on the JVM.
+        unitTests.isIncludeAndroidResources = true
     }
 
     compileOptions {
@@ -98,4 +106,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

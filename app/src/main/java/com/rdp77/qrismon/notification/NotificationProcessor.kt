@@ -7,6 +7,8 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.rdp77.qrismon.AppGraph
 import com.rdp77.qrismon.data.AppSettings
+import com.rdp77.qrismon.data.EventEntity
+import com.rdp77.qrismon.data.EventRepository
 import com.rdp77.qrismon.domain.DeliveryStatus
 import com.rdp77.qrismon.domain.ObservedNotification
 import com.rdp77.qrismon.domain.QrisPaymentEvent
@@ -18,10 +20,10 @@ import kotlinx.coroutines.flow.first
 class NotificationProcessor(
     private val context: Context,
     private val packageManager: PackageManager,
+    private val graph: AppGraph.Container = AppGraph.get(context),
 ) {
     suspend fun process(sbn: StatusBarNotification) {
         runCatching {
-            val graph = AppGraph.get(context)
             val settings = graph.settingsRepository.settings.first()
 
             if (settings.qrismonActive && settings.debugModeEnabled && sbn.packageName in settings.debugWatchedPackages) {
@@ -30,13 +32,28 @@ class NotificationProcessor(
                 )
             }
 
-            // Group summaries and ongoing notifications never carry a single transaction.
-            if (sbn.isOngoing || sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+            if (!sbn.mayCarryPayment()) return
 
             handle(sbn.toObservedNotification(), sbn.key, settings)
         }.onFailure { error ->
             Log.e(TAG, "Failed to process notification from ${sbn.packageName}", error)
         }
+    }
+
+    /** Handles payments still in the tray that were posted while the listener was not running. */
+    suspend fun recoverMissed(notifications: List<StatusBarNotification>) {
+        val since = maxOf(
+            graph.settingsRepository.monitoringSince(),
+            System.currentTimeMillis() - EventRepository.SEEN_RETENTION_MS,
+        )
+        val settings = graph.settingsRepository.settings.first()
+        notifications
+            .filter { it.postTime >= since && it.mayCarryPayment() }
+            .sortedBy { it.postTime }
+            .forEach { sbn ->
+                runCatching { handle(sbn.toObservedNotification(), sbn.key, settings) }
+                    .onFailure { Log.e(TAG, "Failed to recover notification from ${sbn.packageName}", it) }
+            }
     }
 
     /**
@@ -53,26 +70,26 @@ class NotificationProcessor(
         if (!settings.qrismonActive) return Outcome.Inactive
         if (settings.debugModeEnabled) return Outcome.DebugMode
 
-        val graph = AppGraph.get(context)
         val parsers = MerchantRegistry.selectedParsers(settings.selectedMerchantIds)
-        val events = graph.matcher.match(observed, parsers)
-            .filter { deduplicator.markNew(key, observed.postedAtMillis, it.payment.amount) }
+        val status = if (deliver) DeliveryStatus.Pending else DeliveryStatus.Skipped
+        val recorded = graph.matcher.match(observed, parsers)
             .map { if (simulated) it.copy(type = QrisPaymentEvent.SIMULATED_TYPE) else it }
+            .mapNotNull {
+                graph.eventRepository.recordIfNew(it, "$key|${observed.postedAtMillis}|${it.payment.amount}", status)
+            }
 
-        if (deliver) {
-            deliverEvents(events, settings)
-        } else {
-            events.forEach { graph.eventRepository.enqueue(it, DeliveryStatus.Skipped) }
-        }
-        return Outcome.Recorded(events.size)
+        if (deliver) send(recorded, settings)
+        return Outcome.Recorded(recorded.size)
     }
 
     /** Store + send to webhooks; failures go to the retry worker. */
     suspend fun deliverEvents(events: List<QrisPaymentEvent>, settings: AppSettings) {
-        val graph = AppGraph.get(context)
+        send(events.map { graph.eventRepository.enqueue(it) }, settings)
+    }
+
+    private suspend fun send(queuedEvents: List<EventEntity>, settings: AppSettings) {
         var hasDeliveryFailure = false
-        events.forEach { event ->
-            val queuedEvent = graph.eventRepository.enqueue(event)
+        queuedEvents.forEach { queuedEvent ->
             runCatching {
                 graph.webhookDeliveryRunner.deliver(queuedEvent, settings)
             }.onSuccess { deliveryResult ->
@@ -86,7 +103,7 @@ class NotificationProcessor(
         }
 
         if (hasDeliveryFailure) {
-            WebhookDeliveryWorker.enqueue(context)
+            WebhookDeliveryWorker.schedule(context)
         }
     }
 
@@ -97,6 +114,10 @@ class NotificationProcessor(
         data object DebugMode : Outcome
         data class Recorded(val count: Int) : Outcome
     }
+
+    /** Group summaries and ongoing notifications never carry a single transaction. */
+    private fun StatusBarNotification.mayCarryPayment(): Boolean =
+        !isOngoing && notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
 
     private fun StatusBarNotification.toObservedNotification(): ObservedNotification {
         val extras = notification.extras
@@ -120,8 +141,5 @@ class NotificationProcessor(
 
     private companion object {
         const val TAG = "QrisNotification"
-
-        // Shared across processor instances so a listener rebind keeps the history.
-        val deduplicator = RecentPaymentDeduplicator()
     }
 }

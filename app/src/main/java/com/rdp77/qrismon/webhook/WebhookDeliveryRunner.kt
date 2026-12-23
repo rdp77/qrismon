@@ -3,14 +3,19 @@ package com.rdp77.qrismon.webhook
 import com.rdp77.qrismon.data.AppSettings
 import com.rdp77.qrismon.data.EventDeliveryStore
 import com.rdp77.qrismon.data.EventEntity
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 class WebhookDeliveryRunner(
     private val eventStore: EventDeliveryStore,
     private val webhookSender: WebhookSender,
 ) {
-    suspend fun deliver(event: EventEntity, settings: AppSettings): WebhookDeliveryResult {
-        eventStore.markSending(event.eventId)
-        return when (val result = webhookSender.send(event, settings)) {
+    /** Not cancellable: a request that reached the server must be recorded, or it is sent twice. */
+    suspend fun deliver(event: EventEntity, settings: AppSettings): WebhookDeliveryResult = withContext(NonCancellable) {
+        if (!eventStore.claim(event.eventId)) return@withContext WebhookDeliveryResult.NotDue
+        when (val result = webhookSender.send(event, settings)) {
             is WebhookResult.Success -> {
                 eventStore.markSent(event.eventId, result)
                 WebhookDeliveryResult.Success
@@ -22,26 +27,23 @@ class WebhookDeliveryRunner(
         }
     }
 
-    suspend fun deliverBatch(
-        events: List<EventEntity>,
-        settings: AppSettings,
-    ): WebhookBatchDeliveryResult {
-        var hasFailure = false
-        for (event in events) {
-            if (deliver(event, settings) is WebhookDeliveryResult.Failure) {
-                hasFailure = true
+    /** Sends every due event once. Ends because each attempt moves the event's next attempt forward. */
+    suspend fun deliverDue(settings: suspend () -> AppSettings) {
+        while (true) {
+            val events = eventStore.dueBatch()
+            if (events.isEmpty()) return
+            events.forEach { event ->
+                currentCoroutineContext().ensureActive()
+                deliver(event, settings())
             }
         }
-        return if (hasFailure) WebhookBatchDeliveryResult.HasFailure else WebhookBatchDeliveryResult.Success
     }
 }
 
 sealed interface WebhookDeliveryResult {
     data object Success : WebhookDeliveryResult
     data object Failure : WebhookDeliveryResult
-}
 
-sealed interface WebhookBatchDeliveryResult {
-    data object Success : WebhookBatchDeliveryResult
-    data object HasFailure : WebhookBatchDeliveryResult
+    /** Already sent, or another sender is working on it. */
+    data object NotDue : WebhookDeliveryResult
 }

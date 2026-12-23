@@ -163,7 +163,7 @@
     <string name="webhook_url_insecure">Tidak terenkripsi (http). Hanya untuk uji coba lokal.</string>
     <string name="webhook_url_cleartext_blocked">http:// diblokir di build rilis. Gunakan URL https://.</string>
     <string name="webhook_secret_label">Secret (opsional)</string>
-    <string name="webhook_secret_helper">Dikirim sebagai header X-Webhook-Secret.</string>
+    <string name="webhook_secret_helper">Dikirim sebagai header X-Webhook-Secret dan dipakai untuk menandatangani tiap kiriman.</string>
     <string name="webhook_secret_show">Tampilkan</string>
     <string name="webhook_secret_hide">Sembunyikan</string>
     <string name="webhook_secret_generate">Buat acak</string>
@@ -270,4 +270,28 @@
     <string name="route_none">Belum diatur</string>
     <string name="route_merchant_count">%1$d dipilih</string>
     <string name="route_webhook_count">%1$d terpasang</string>
+
+    <!-- Alerts -->
+    <string name="alert_channel_name">Masalah</string>
+    <string name="alert_channel_desc">Peringatan saat pembayaran tidak terdeteksi atau tidak terkirim</string>
+    <string name="alert_access_title">Pembayaran tidak terdeteksi</string>
+    <string name="alert_access_text">Akses notifikasi mati. Buka QRISMON lalu nyalakan lagi.</string>
+    <string name="alert_webhook_title">Webhook gagal terus</string>
+    <plurals name="alert_webhook_text">
+        <item quantity="other">%1$d pembayaran belum sampai ke server setelah beberapa percobaan. Periksa URL webhook dan server.</item>
+    </plurals>
+
+    <!-- Payment report -->
+    <string name="report_title">Laporan pembayaran</string>
+    <string name="report_desc">Simpan semua pembayaran asli di Riwayat ke file CSV untuk pembukuan. Tes dan simulasi tidak ikut. File berisi nama pembayar.</string>
+    <string name="report_export">Ekspor CSV</string>
+    <plurals name="report_export_done">
+        <item quantity="other">%1$d pembayaran diekspor</item>
+    </plurals>
+    <plurals name="history_day_total">
+        <item quantity="other">%1$d pembayaran · %2$s</item>
+    </plurals>
+    <string name="detail_next_attempt">Percobaan berikutnya</string>
+    <string name="detail_next_attempt_never">Berhenti karena terlalu sering gagal. Ketuk Kirim ulang di tab Webhook.</string>
+    <string name="apps_loading">Memuat aplikasi...</string>
 </resources>

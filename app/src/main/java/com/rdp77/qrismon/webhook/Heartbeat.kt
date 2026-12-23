@@ -9,9 +9,12 @@ import com.rdp77.qrismon.data.HeartbeatLogEntity
 import com.rdp77.qrismon.data.SettingsRepository
 import com.rdp77.qrismon.data.WebhookEndpoint
 import com.rdp77.qrismon.notification.NotificationAccessHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.URI
 
@@ -72,9 +75,14 @@ class HeartbeatSender(
         val now = System.currentTimeMillis()
         val status = deviceStatus(settings.qrismonActive)
         val payload = HeartbeatPayload.build(status, now)
-        targets.forEach { endpoint ->
-            val result = client.sendHeartbeat(endpoint, payload)
-            runCatching { logDao.insert(HeartbeatLogEntity.from(endpoint.id, status, result, now)) }
+        // In parallel: the alarm that triggers this has under a minute, and one call may take 30 s.
+        coroutineScope {
+            targets.forEach { endpoint ->
+                launch(Dispatchers.IO) {
+                    val result = client.sendHeartbeat(endpoint, payload)
+                    runCatching { logDao.insert(HeartbeatLogEntity.from(endpoint.id, status, result, now)) }
+                }
+            }
         }
         runCatching { logDao.deleteOlderThan(now - HeartbeatLogEntity.RETENTION_MS) }
     }

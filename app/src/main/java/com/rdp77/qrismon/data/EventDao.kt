@@ -7,7 +7,12 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.paging.PagingSource
 import com.rdp77.qrismon.domain.DeliveryStatus
+import com.rdp77.qrismon.domain.QrisPaymentEvent
+import com.rdp77.qrismon.webhook.RetryPolicy
 import kotlinx.coroutines.flow.Flow
+
+/** Manual webhook tests are history-only; they are never retried. */
+private const val WAITING = "status NOT IN ('Sent', 'Skipped') AND type != 'qris.webhook.test'"
 
 @Dao
 interface EventDao {
@@ -27,8 +32,43 @@ interface EventDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(event: EventEntity)
 
-    @Query("SELECT * FROM qris_events ORDER BY createdAtMillis DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 50): Flow<List<EventEntity>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSeen(payment: SeenPaymentEntity): Long
+
+    /** False when this payment was recorded before. One transaction, so a crash loses neither half. */
+    @Transaction
+    suspend fun insertIfNew(event: EventEntity, seen: SeenPaymentEntity): Boolean {
+        if (insertSeen(seen) == -1L) return false
+        insert(event)
+        return true
+    }
+
+    @Query("DELETE FROM seen_payments WHERE seenAtMillis < :before")
+    suspend fun deleteSeenOlderThan(before: Long)
+
+    /** Keeps events that still have an automatic retry ahead. */
+    @Query(
+        """
+        DELETE FROM qris_events
+        WHERE createdAtMillis < :before AND NOT ($WAITING AND nextAttemptAtMillis != ${RetryPolicy.NEVER})
+        """,
+    )
+    suspend fun deleteFinishedOlderThan(before: Long)
+
+    /** Real payments per local day, newest first. */
+    @Query(
+        """
+        SELECT date(createdAtMillis / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS count, SUM(amount) AS amount
+        FROM qris_events
+        WHERE type = '${QrisPaymentEvent.TYPE}'
+        GROUP BY day
+        ORDER BY day DESC
+        """,
+    )
+    fun observeDailyTotals(): Flow<List<DailyTotal>>
+
+    @Query("SELECT * FROM qris_events WHERE type = '${QrisPaymentEvent.TYPE}' ORDER BY createdAtMillis ASC")
+    suspend fun realPayments(): List<EventEntity>
 
     /**
      * History timeline: incoming notifications, every webhook send, and every heartbeat in one
@@ -93,25 +133,30 @@ interface EventDao {
     @Query("SELECT * FROM qris_events WHERE eventId = :eventId")
     fun observeEvent(eventId: String): Flow<EventEntity?>
 
-    // Manual webhook tests are history-only; the worker must never retry them.
-    @Query("SELECT * FROM qris_events WHERE status NOT IN ('Sent', 'Skipped') AND type != 'qris.webhook.test' ORDER BY createdAtMillis ASC LIMIT :limit")
-    suspend fun pending(limit: Int = 10): List<EventEntity>
+    @Query("SELECT * FROM qris_events WHERE eventId = :eventId")
+    suspend fun find(eventId: String): EventEntity?
 
+    @Query("SELECT * FROM qris_events WHERE $WAITING AND nextAttemptAtMillis <= :now ORDER BY createdAtMillis ASC LIMIT :limit")
+    suspend fun due(now: Long, limit: Int = 10): List<EventEntity>
+
+    @Query("SELECT MIN(nextAttemptAtMillis) FROM qris_events WHERE $WAITING AND nextAttemptAtMillis != ${RetryPolicy.NEVER}")
+    suspend fun nextAttemptAt(): Long?
+
+    /** Atomic: of several senders racing for one event, only one gets 1 back. */
     @Query(
         """
         UPDATE qris_events
-        SET status = :status,
-            lastError = :lastError,
-            updatedAtMillis = :updatedAtMillis
-        WHERE eventId = :eventId
+        SET status = 'Sending', lastError = '', nextAttemptAtMillis = :leaseUntil, updatedAtMillis = :now
+        WHERE eventId = :eventId AND status NOT IN ('Sent', 'Skipped') AND nextAttemptAtMillis <= :now
         """,
     )
-    suspend fun updateStatus(
-        eventId: String,
-        status: DeliveryStatus,
-        lastError: String,
-        updatedAtMillis: Long = System.currentTimeMillis(),
-    )
+    suspend fun claim(eventId: String, now: Long, leaseUntil: Long): Int
+
+    @Query("UPDATE qris_events SET nextAttemptAtMillis = 0 WHERE status = 'Failed'")
+    suspend fun retryFailedNow()
+
+    @Query("SELECT COUNT(*) FROM qris_events WHERE $WAITING AND status != 'Pending' AND attempts >= :minAttempts")
+    suspend fun countFailing(minAttempts: Int): Int
 
     @Query(
         """
@@ -124,6 +169,7 @@ interface EventDao {
             lastResponseBody = :lastResponseBody,
             lastWebhookAttemptAtMillis = :lastWebhookAttemptAtMillis,
             lastWebhookUrl = :lastWebhookUrl,
+            nextAttemptAtMillis = :nextAttemptAtMillis,
             updatedAtMillis = :updatedAtMillis
         WHERE eventId = :eventId
         """,
@@ -136,6 +182,7 @@ interface EventDao {
         lastResponseMessage: String,
         lastResponseBody: String,
         lastWebhookUrl: String,
+        nextAttemptAtMillis: Long,
         lastWebhookAttemptAtMillis: Long = System.currentTimeMillis(),
         updatedAtMillis: Long = System.currentTimeMillis(),
     )
@@ -151,6 +198,7 @@ interface EventDao {
         eventId: String,
         status: DeliveryStatus,
         lastError: String,
+        nextAttemptAtMillis: Long,
         attempt: WebhookAttemptEntity,
     ) {
         updateDeliveryResult(
@@ -161,6 +209,7 @@ interface EventDao {
             lastResponseMessage = attempt.responseMessage,
             lastResponseBody = attempt.responseBody,
             lastWebhookUrl = attempt.webhookUrl,
+            nextAttemptAtMillis = nextAttemptAtMillis,
             lastWebhookAttemptAtMillis = attempt.attemptedAtMillis,
             updatedAtMillis = attempt.attemptedAtMillis,
         )

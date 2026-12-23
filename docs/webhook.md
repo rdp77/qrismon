@@ -40,7 +40,30 @@ If the webhook has a secret, the request includes:
 
 ```http
 X-Webhook-Secret: your-secret
+X-Webhook-Timestamp: 1766480400
+X-Webhook-Signature: sha256=<hex>
 ```
+
+## Verify the signature
+
+`X-Webhook-Signature` is HMAC-SHA256 over `<timestamp>.<raw body>` with the webhook secret as the key. `X-Webhook-Timestamp` is in epoch seconds and is new for every attempt. Checking both rejects forged or changed requests and old ones that are sent again. Heartbeats are signed the same way.
+
+`X-Webhook-Secret` is still sent so existing servers keep working. New servers should check the signature.
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// rawBody must be the exact text received, not re-serialized JSON.
+function isValid(rawBody: string, timestamp: string, signature: string, secret: string) {
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false; // 5 minutes
+  const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+```
+
+If the phone's clock is wrong by more than 5 minutes, this check rejects its requests.
 
 ## Multiple webhooks
 
@@ -115,11 +138,14 @@ stateDiagram-v2
 
 ### Retry rules
 
-- The worker processes events with status `Pending`, `Sending`, or `Failed` (not `Sent`, `Skipped`, or test events), oldest first, in batches of up to 10.
+- Every event has its own retry time: 30 seconds after the first failure, doubling up to 1 hour. A new event never waits behind old failing ones.
+- `WebhookDeliveryWorker` sends every event that is due, oldest first, then plans its next run for the earliest event still waiting. It needs a connected network.
+- After 100 failed attempts (about 4 days) automatic retries stop. **Retry pending** in the Webhook tab sends all failed events again, and so does changing a webhook URL, secret, or merchant route.
+- A sender claims an event before sending it, so two senders never send it at the same time. If Android kills the app during a send, the event is free again after 2 minutes.
+- A check every 15 minutes, and each time the notification listener connects, picks up events a killed process left behind.
 - Non-2xx responses, network errors, invalid URLs, timeouts, and Android network security errors count as failures. They update `lastError`, `lastResponseCode`, `lastResponseMessage`, `lastResponseBody`, `lastWebhookAttemptAtMillis`, and `attempts`.
-- WorkManager retries with exponential backoff starting at 30 seconds and needs a connected network.
-- New retry enqueues replace the existing unique retry work.
-- There is no maximum retry count; failed events stay queued until sent, History is cleared, or app data is cleared.
+- `Sent`, `Skipped`, and test events are never retried.
+- After 3 failed attempts QRISMON shows a warning notification on the phone.
 - Each attempt (time, HTTP code or error, URL) is stored and shown as **Delivery history** in the event detail. History groups retries of one event into a single row.
 
 > [!NOTE]
