@@ -143,6 +143,7 @@ stateDiagram-v2
 - After 100 failed attempts (about 4 days) automatic retries stop. **Retry pending** in the Webhook tab sends all failed events again, and so does changing a webhook URL, secret, or merchant route.
 - A sender claims an event before sending it, so two senders never send it at the same time. If Android kills the app during a send, the event is free again after 2 minutes.
 - A check every 15 minutes, and each time the notification listener connects, picks up events a killed process left behind.
+- Redirects (3xx) are not followed and count as failures. Enter the final URL, including `https://` and any trailing slash your server needs.
 - Non-2xx responses, network errors, invalid URLs, timeouts, and Android network security errors count as failures. They update `lastError`, `lastResponseCode`, `lastResponseMessage`, `lastResponseBody`, `lastWebhookAttemptAtMillis`, and `attempts`.
 - `Sent`, `Skipped`, and test events are never retried.
 - After 3 failed attempts QRISMON shows a warning notification on the phone.

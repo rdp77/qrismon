@@ -15,6 +15,8 @@ class WebhookClient : WebhookSender {
         .writeTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
+        // A followed 301/302 becomes a GET without the payload, and leaks the secret to the new host.
+        .followRedirects(false)
         .build()
 
     override fun send(event: EventEntity, settings: AppSettings): WebhookResult {
