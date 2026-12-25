@@ -5,15 +5,24 @@ import android.content.Context
 import android.os.Process
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import com.rdp77.qrismon.AppGraph
 import com.rdp77.qrismon.data.AppSettings
+import com.rdp77.qrismon.data.WebhookEndpoint
+import com.rdp77.qrismon.domain.DeliveryStatus
 import com.rdp77.qrismon.domain.ObservedNotification
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationProcessorTest {
@@ -56,6 +65,34 @@ class NotificationProcessorTest {
         processor.recoverMissed(tray)
 
         assertEquals(1, graph.database.eventDao().realPayments().size)
+    }
+
+    /** If Android kills the process during the send, the worker must already be planned. */
+    @Test
+    fun fallbackDeliveryIsPlannedBeforeTheWebhookIsCalled() = runBlocking {
+        if (!WorkManager.isInitialized()) {
+            // Workers are only planned, never run, so the direct send is the only sender here.
+            WorkManager.initialize(context, Configuration.Builder().setExecutor { }.build())
+        }
+        val plannedDuringSend = AtomicBoolean()
+        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        server.createContext("/hook") { exchange ->
+            val work = WorkManager.getInstance(context).getWorkInfosForUniqueWork("qris_webhook_delivery").get()
+            plannedDuringSend.set(work.isNotEmpty())
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val webhook = WebhookEndpoint(id = "w", name = "W", url = "http://127.0.0.1:${server.address.port}/hook")
+            NotificationProcessor(context, context.packageManager, graph)
+                .handle(payment(), "0|id.dana|1", settings.copy(webhooks = listOf(webhook), defaultWebhookId = "w"))
+        } finally {
+            server.stop(0)
+        }
+
+        assertEquals(DeliveryStatus.Sent, graph.database.eventDao().realPayments().single().status)
+        assertTrue("no fallback was planned while sending", plannedDuringSend.get())
     }
 
     @Suppress("DEPRECATION")

@@ -2,11 +2,14 @@ package com.rdp77.qrismon.webhook
 
 import com.rdp77.qrismon.data.AppSettings
 import com.rdp77.qrismon.data.EventEntity
+import com.rdp77.qrismon.data.WebhookAttemptEntity
 import com.rdp77.qrismon.data.WebhookEndpoint
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class WebhookClient : WebhookSender {
@@ -84,7 +87,7 @@ class WebhookClient : WebhookSender {
 
         return runCatching {
             client.newCall(requestBuilder.build()).execute().use { response ->
-                val responseBody = response.body.string()
+                val responseBody = response.readBodyPreview()
                 if (response.isSuccessful) {
                     WebhookResult.Success(
                         code = response.code,
@@ -113,7 +116,16 @@ class WebhookClient : WebhookSender {
         }
     }
 
+    /** The status line already decides the result, so a body that breaks off must not change it. */
+    private fun Response.readBodyPreview(): String = try {
+        peekBody(MAX_BODY_BYTES).string()
+    } catch (_: IOException) {
+        ""
+    }
+
     private companion object {
+        /** Enough for the stored characters at up to 4 UTF-8 bytes each. */
+        const val MAX_BODY_BYTES = WebhookAttemptEntity.MAX_BODY_LENGTH * 4L
         val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

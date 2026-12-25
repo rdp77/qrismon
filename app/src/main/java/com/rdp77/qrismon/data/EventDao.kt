@@ -74,57 +74,54 @@ interface EventDao {
      * History timeline: incoming notifications, every webhook send, and every heartbeat in one
      * list. Manual test events show under In and Out with isTest set.
      * [filter] is a [HistoryFilter] name.
+     *
+     * Each part filters itself and the ORDER BY sits on the UNION, so SQLite merges the three time
+     * indexes and stops after one page. Wrapping the UNION in a filtered SELECT sorts everything.
      */
     @Query(
         """
-        SELECT kind, itemKey, eventId, atMillis, title, subtitle, amount, sender, success,
-            responseCode, error, isTest, isSimulated, simMode, deliveryStatus, attempts, listener, batt
-        FROM (
-            SELECT 'IN' AS kind, 'in:' || eventId AS itemKey, eventId, createdAtMillis AS atMillis,
-                sourceApp AS title, CASE WHEN title = '' THEN text ELSE title END AS subtitle,
-                amount, CASE WHEN type = 'qris.payment.simulated' THEN '' ELSE TRIM(COALESCE(senderName, '') || ' ' || COALESCE(paymentSource, '')) END AS sender,
-                CASE WHEN status = 'Failed' THEN 0 ELSE 1 END AS success, lastResponseCode AS responseCode,
-                lastError AS error, type = 'qris.webhook.test' AS isTest, type = 'qris.payment.simulated' AS isSimulated,
-                CASE WHEN type != 'qris.payment.simulated' THEN NULL WHEN status = 'Skipped' THEN 'IN'
-                    WHEN paymentSource = 'simulation:out' THEN 'OUT' ELSE 'ALL' END AS simMode,
-                status AS deliveryStatus, attempts,
-                NULL AS listener, NULL AS batt,
-                sourceApp || ' ' || sourcePackage || ' ' || merchantId || ' ' || title || ' ' || text || ' '
-                    || bigText || ' ' || COALESCE(senderName, '') || ' ' || COALESCE(paymentSource, '') || ' '
-                    || status || ' ' || CAST(amount AS TEXT) AS haystack
-            FROM qris_events
-            UNION ALL
-            SELECT 'OUT', 'out:' || a.eventId || ':' || a.webhookUrl, a.eventId, a.attemptedAtMillis,
-                a.webhookName, a.webhookUrl,
-                e.amount, CASE WHEN e.type = 'qris.payment.simulated' THEN ''
-                    ELSE TRIM(COALESCE(e.senderName, '') || ' ' || COALESCE(e.paymentSource, '')) END,
-                a.success, a.responseCode, a.error, e.type = 'qris.webhook.test', e.type = 'qris.payment.simulated',
-                CASE WHEN e.type != 'qris.payment.simulated' THEN NULL
-                    WHEN e.paymentSource = 'simulation:out' THEN 'OUT' ELSE 'ALL' END,
-                NULL, g.cnt,
-                NULL, NULL,
-                a.webhookName || ' ' || a.webhookUrl || ' ' || a.error || ' ' || e.sourceApp || ' '
-                    || COALESCE(e.senderName, '') || ' ' || CAST(e.amount AS TEXT)
-            -- One row per event x webhook: latest attempt plus attempt count (retries collapse).
-            FROM webhook_attempts a
-            JOIN (SELECT MAX(id) AS lastId, COUNT(*) AS cnt FROM webhook_attempts GROUP BY eventId, webhookUrl) g
-                ON a.id = g.lastId
-            JOIN qris_events e ON e.eventId = a.eventId
-            UNION ALL
-            SELECT 'HEARTBEAT', 'hb:' || id, NULL, sentAtMillis,
-                webhookName, url, NULL, NULL, success, responseCode, error, 0, 0, NULL, NULL, NULL,
-                listener, batt,
-                'heartbeat ' || webhookName || ' ' || url || ' ' || error
-            FROM heartbeat_logs
-        )
-        WHERE (
-            :filter = 'All'
-            OR (:filter = 'In' AND kind = 'IN')
-            OR (:filter = 'Out' AND kind = 'OUT')
-            OR (:filter = 'Heartbeat' AND kind = 'HEARTBEAT')
-            OR (:filter = 'Failed' AND kind != 'IN' AND success = 0)
-        )
-        AND (:query = '' OR haystack LIKE '%' || :query || '%')
+        SELECT 'IN' AS kind, 'in:' || eventId AS itemKey, eventId, createdAtMillis AS atMillis,
+            sourceApp AS title, CASE WHEN title = '' THEN text ELSE title END AS subtitle,
+            amount, CASE WHEN type = 'qris.payment.simulated' THEN '' ELSE TRIM(COALESCE(senderName, '') || ' ' || COALESCE(paymentSource, '')) END AS sender,
+            CASE WHEN status = 'Failed' THEN 0 ELSE 1 END AS success, lastResponseCode AS responseCode,
+            lastError AS error, type = 'qris.webhook.test' AS isTest, type = 'qris.payment.simulated' AS isSimulated,
+            CASE WHEN type != 'qris.payment.simulated' THEN NULL WHEN status = 'Skipped' THEN 'IN'
+                WHEN paymentSource = 'simulation:out' THEN 'OUT' ELSE 'ALL' END AS simMode,
+            status AS deliveryStatus, attempts,
+            NULL AS listener, NULL AS batt
+        FROM qris_events
+        WHERE :filter IN ('All', 'In')
+            AND (:query = '' OR sourceApp || ' ' || sourcePackage || ' ' || merchantId || ' ' || title || ' ' || text || ' '
+                || bigText || ' ' || COALESCE(senderName, '') || ' ' || COALESCE(paymentSource, '') || ' '
+                || status || ' ' || CAST(amount AS TEXT) LIKE '%' || :query || '%')
+        UNION ALL
+        -- One row per event x webhook: latest attempt plus attempt count (retries collapse).
+        SELECT 'OUT', 'out:' || a.eventId || ':' || a.webhookUrl, a.eventId, a.attemptedAtMillis,
+            a.webhookName, a.webhookUrl,
+            e.amount, CASE WHEN e.type = 'qris.payment.simulated' THEN ''
+                ELSE TRIM(COALESCE(e.senderName, '') || ' ' || COALESCE(e.paymentSource, '')) END,
+            a.success, a.responseCode, a.error, e.type = 'qris.webhook.test', e.type = 'qris.payment.simulated',
+            CASE WHEN e.type != 'qris.payment.simulated' THEN NULL
+                WHEN e.paymentSource = 'simulation:out' THEN 'OUT' ELSE 'ALL' END,
+            NULL,
+            (SELECT COUNT(*) FROM webhook_attempts c WHERE c.eventId = a.eventId AND c.webhookUrl = a.webhookUrl),
+            NULL, NULL
+        FROM webhook_attempts a
+        JOIN qris_events e ON e.eventId = a.eventId
+        WHERE (:filter IN ('All', 'Out') OR (:filter = 'Failed' AND a.success = 0))
+            AND NOT EXISTS (
+                SELECT 1 FROM webhook_attempts n
+                WHERE n.eventId = a.eventId AND n.webhookUrl = a.webhookUrl AND n.id > a.id
+            )
+            AND (:query = '' OR a.webhookName || ' ' || a.webhookUrl || ' ' || a.error || ' ' || e.sourceApp || ' '
+                || COALESCE(e.senderName, '') || ' ' || CAST(e.amount AS TEXT) LIKE '%' || :query || '%')
+        UNION ALL
+        SELECT 'HEARTBEAT', 'hb:' || id, NULL, sentAtMillis,
+            webhookName, url, NULL, NULL, success, responseCode, error, 0, 0, NULL, NULL, NULL,
+            listener, batt
+        FROM heartbeat_logs
+        WHERE (:filter IN ('All', 'Heartbeat') OR (:filter = 'Failed' AND success = 0))
+            AND (:query = '' OR 'heartbeat ' || webhookName || ' ' || url || ' ' || error LIKE '%' || :query || '%')
         ORDER BY atMillis DESC, itemKey DESC
         """,
     )
@@ -136,8 +133,17 @@ interface EventDao {
     @Query("SELECT * FROM qris_events WHERE eventId = :eventId")
     suspend fun find(eventId: String): EventEntity?
 
-    @Query("SELECT * FROM qris_events WHERE $WAITING AND nextAttemptAtMillis <= :now ORDER BY createdAtMillis ASC LIMIT :limit")
-    suspend fun due(now: Long, limit: Int = 10): List<EventEntity>
+    @Query("SELECT DISTINCT merchantId FROM qris_events WHERE $WAITING AND nextAttemptAtMillis <= :now")
+    suspend fun dueMerchantIds(now: Long): List<String>
+
+    @Query(
+        """
+        SELECT * FROM qris_events
+        WHERE merchantId IN (:merchantIds) AND $WAITING AND nextAttemptAtMillis <= :now
+        ORDER BY createdAtMillis ASC LIMIT :limit
+        """,
+    )
+    suspend fun due(merchantIds: List<String>, now: Long, limit: Int = 10): List<EventEntity>
 
     @Query("SELECT MIN(nextAttemptAtMillis) FROM qris_events WHERE $WAITING AND nextAttemptAtMillis != ${RetryPolicy.NEVER}")
     suspend fun nextAttemptAt(): Long?

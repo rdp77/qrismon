@@ -17,7 +17,8 @@ import com.rdp77.qrismon.webhook.WebhookResult
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("eventId", "attemptedAtMillis")],
+    // The attemptedAtMillis index lets History read a page in time order without sorting every attempt.
+    indices = [Index("eventId", "attemptedAtMillis"), Index("attemptedAtMillis")],
 )
 data class WebhookAttemptEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

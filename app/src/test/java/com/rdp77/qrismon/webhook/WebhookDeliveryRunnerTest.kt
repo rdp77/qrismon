@@ -47,7 +47,9 @@ class WebhookDeliveryRunnerTest {
     private class FakeEventStore : EventDeliveryStore {
         val calls = mutableListOf<String>()
 
-        override suspend fun dueBatch(): List<EventEntity> = emptyList()
+        override suspend fun dueMerchantIds(): List<String> = emptyList()
+
+        override suspend fun dueBatch(merchantIds: List<String>): List<EventEntity> = emptyList()
 
         override suspend fun claim(eventId: String): Boolean {
             calls += "claim:$eventId"

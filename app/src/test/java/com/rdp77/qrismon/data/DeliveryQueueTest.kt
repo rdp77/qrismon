@@ -19,6 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class DeliveryQueueTest {
@@ -48,6 +51,34 @@ class DeliveryQueueTest {
         runner.deliverDue { AppSettings() }
         assertTrue("new" in sender.sent)
         assertEquals("each event is tried once per run", 11, sender.sent.size)
+    }
+
+    /** More stuck events than one batch, all older than the healthy webhook's event. */
+    @Test
+    fun slowWebhookDoesNotHoldUpAnotherOne() = runBlocking {
+        val healthySent = CountDownLatch(1)
+        val overtook = AtomicBoolean()
+        val slowSender = object : WebhookSender {
+            override fun send(event: EventEntity, settings: AppSettings): WebhookResult {
+                if (event.merchantId == "healthy") {
+                    healthySent.countDown()
+                } else if (event.eventId == "slow-1") {
+                    overtook.set(healthySent.await(5, TimeUnit.SECONDS))
+                }
+                return WebhookResult.Success(200, "OK", "")
+            }
+        }
+        (1..12).forEach { db.eventDao().insert(event("slow-$it", createdAt = it.toLong()).copy(merchantId = "slow")) }
+        db.eventDao().insert(event("healthy-1", createdAt = 100L).copy(merchantId = "healthy"))
+        val settings = AppSettings(
+            webhooks = listOf(WebhookEndpoint("a", "A", "https://a"), WebhookEndpoint("b", "B", "https://b")),
+            merchantWebhookIds = mapOf("slow" to "a", "healthy" to "b"),
+        )
+
+        WebhookDeliveryRunner(repository, slowSender).deliverDue { settings }
+
+        assertTrue("the healthy webhook waited for the slow one", overtook.get())
+        assertNull("everything is delivered", repository.nextAttemptAt())
     }
 
     @Test

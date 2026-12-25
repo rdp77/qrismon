@@ -32,7 +32,7 @@ object AppGraph {
             context,
             AppDatabase::class.java,
             "qris_hook.db",
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
 
         val settingsRepository = SettingsRepository(context)
         val eventRepository = EventRepository(database.eventDao())
@@ -131,6 +131,12 @@ object AppGraph {
             db.execSQL("ALTER TABLE qris_events ADD COLUMN nextAttemptAtMillis INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE TABLE IF NOT EXISTS `seen_payments` (`paymentKey` TEXT NOT NULL, `seenAtMillis` INTEGER NOT NULL, PRIMARY KEY(`paymentKey`))")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_seen_payments_seenAtMillis` ON `seen_payments` (`seenAtMillis`)")
+        }
+    }
+
+    private val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_webhook_attempts_attemptedAtMillis` ON `webhook_attempts` (`attemptedAtMillis`)")
         }
     }
 

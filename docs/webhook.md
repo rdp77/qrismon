@@ -103,6 +103,7 @@ sequenceDiagram
     participant W as Your webhook
     participant WM as WebhookDeliveryWorker
     N->>DB: insert event (Pending)
+    N->>WM: plan fallback run
     N->>DB: mark Sending
     N->>W: POST JSON
     alt 2xx
@@ -139,10 +140,11 @@ stateDiagram-v2
 ### Retry rules
 
 - Every event has its own retry time: 30 seconds after the first failure, doubling up to 1 hour. A new event never waits behind old failing ones.
-- `WebhookDeliveryWorker` sends every event that is due, oldest first, then plans its next run for the earliest event still waiting. It needs a connected network.
+- `WebhookDeliveryWorker` sends every event that is due, oldest first. Each webhook has its own queue and the queues run in parallel, so one that times out does not hold up the others. The worker then plans its next run for the earliest event still waiting. It needs a connected network.
 - After 100 failed attempts (about 4 days) automatic retries stop. **Retry pending** in the Webhook tab sends all failed events again, and so does changing a webhook URL, secret, or merchant route.
-- A sender claims an event before sending it, so two senders never send it at the same time. If Android kills the app during a send, the event is free again after 2 minutes.
+- A sender claims an event before sending it, so two senders never send it at the same time. If Android kills the app during a send, the event is free again after 2 minutes and the worker, planned before the send, picks it up.
 - A check every 15 minutes, and each time the notification listener connects, picks up events a killed process left behind.
+- The status code alone decides the result. A 2xx whose response body breaks off still counts as `Sent`; QRISMON reads only the first 8,000 bytes of a response.
 - Redirects (3xx) are not followed and count as failures. Enter the final URL, including `https://` and any trailing slash your server needs.
 - Non-2xx responses, network errors, invalid URLs, timeouts, and Android network security errors count as failures. They update `lastError`, `lastResponseCode`, `lastResponseMessage`, `lastResponseBody`, `lastWebhookAttemptAtMillis`, and `attempts`.
 - `Sent`, `Skipped`, and test events are never retried.

@@ -82,12 +82,18 @@ class NotificationProcessor(
         return Outcome.Recorded(recorded.size)
     }
 
-    /** Store + send to webhooks; failures go to the retry worker. */
+    /** Store + send to webhooks; the worker takes over what is not sent here. */
     suspend fun deliverEvents(events: List<QrisPaymentEvent>, settings: AppSettings) {
         send(events.map { graph.eventRepository.enqueue(it) }, settings)
     }
 
     private suspend fun send(queuedEvents: List<EventEntity>, settings: AppSettings) {
+        if (queuedEvents.isEmpty()) return
+        // Planned first, so the events are still sent soon if Android kills the process during a send.
+        // The worker may start right away; claiming keeps an event from being sent twice.
+        runCatching { WebhookDeliveryWorker.schedule(context) }
+            .onFailure { Log.e(TAG, "Failed to plan fallback delivery", it) }
+
         var hasDeliveryFailure = false
         queuedEvents.forEach { queuedEvent ->
             runCatching {

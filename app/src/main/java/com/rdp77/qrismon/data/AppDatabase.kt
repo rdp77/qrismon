@@ -8,7 +8,7 @@ import com.rdp77.qrismon.domain.DeliveryStatus
 
 @Database(
     entities = [EventEntity::class, DebugNotificationEntity::class, WebhookAttemptEntity::class, HeartbeatLogEntity::class, SeenPaymentEntity::class],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @TypeConverters(AppTypeConverters::class)

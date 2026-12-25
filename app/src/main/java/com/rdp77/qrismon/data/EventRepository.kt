@@ -53,7 +53,9 @@ class EventRepository(
 
     suspend fun clearHistory() = eventDao.clearHistory()
 
-    override suspend fun dueBatch(): List<EventEntity> = eventDao.due(clock())
+    override suspend fun dueMerchantIds(): List<String> = eventDao.dueMerchantIds(clock())
+
+    override suspend fun dueBatch(merchantIds: List<String>): List<EventEntity> = eventDao.due(merchantIds, clock())
 
     override suspend fun claim(eventId: String): Boolean {
         val now = clock()
@@ -142,8 +144,11 @@ data class HistoryItem(
 )
 
 interface EventDeliveryStore {
-    /** Events whose next attempt is due, oldest first. */
-    suspend fun dueBatch(): List<EventEntity>
+    /** Merchants that have at least one event whose next attempt is due. */
+    suspend fun dueMerchantIds(): List<String>
+
+    /** Events of [merchantIds] whose next attempt is due, oldest first. */
+    suspend fun dueBatch(merchantIds: List<String>): List<EventEntity>
 
     /** Takes [eventId] for sending; false when it is sent, not due, or taken by another sender. */
     suspend fun claim(eventId: String): Boolean
